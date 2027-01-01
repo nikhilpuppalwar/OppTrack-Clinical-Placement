@@ -9,6 +9,25 @@
  */
 
 const PRIMARY_API_BASE = 'https://opptrack-clinical-placement.onrender.com/api';
+const RENDER_HEALTH_URL = 'https://opptrack-clinical-placement.onrender.com/health';
+const VERCEL_APP_URL = 'https://opp-track-clinical-placement.vercel.app/';
+
+async function pingEndpoint(url, timeoutMs = 8000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    return { ok: res.ok, status: res.status };
+  } catch (err) {
+    return { ok: false, status: 0, error: err.message };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 // ─── Token helpers ────────────────────────────────────────────────────────────
 async function getToken() {
@@ -65,6 +84,26 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   // Google Forms confirmation page URL pattern
   if (url.includes('docs.google.com/forms') && url.includes('formResponse')) {
     const pending = pendingSubmissions.get(tabId);
+    if (pending && pending.opportunityId) {
+      // Auto-save cached filled form answers to OpportunityDetail on submit
+      try {
+        const parsedUrl = new URL(pending.formUrl || url);
+        const formKey = parsedUrl.origin + parsedUrl.pathname;
+        const stored = await chrome.storage.local.get(`opptrack_last_filled_${formKey}`);
+        const cached = stored[`opptrack_last_filled_${formKey}`];
+        if (cached?.answers?.length) {
+          await authedFetch(`/opportunities/${pending.opportunityId}/form-submission`, {
+            method: 'POST',
+            body: JSON.stringify({
+              formUrl: pending.formUrl || url,
+              formTitle: cached.formTitle || 'Google Form Submission',
+              answers: cached.answers,
+            }),
+          }).catch(() => {});
+        }
+      } catch {}
+    }
+
     if (pending && pending.userOptedIn && pending.opportunityId) {
       // Mark the linked opportunity as "applied"
       const patchRes = await authedFetch(`/opportunities/${pending.opportunityId}/status`, {
@@ -125,6 +164,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
 async function handleMessage(msg, sender) {
   switch (msg.type) {
+
+    // ── Server Health & Wake-up (Vercel + Render) ─────────────────────────────
+    case 'CHECK_SERVERS': {
+      const [renderRes, vercelRes] = await Promise.all([
+        pingEndpoint(RENDER_HEALTH_URL, 8000),
+        pingEndpoint(VERCEL_APP_URL, 8000),
+      ]);
+      return {
+        ok: renderRes.ok && vercelRes.ok,
+        renderOk: renderRes.ok,
+        renderStatus: renderRes.status,
+        vercelOk: vercelRes.ok,
+        vercelStatus: vercelRes.status,
+      };
+    }
 
     // ── Auth ──────────────────────────────────────────────────────────────────
     case 'LOGIN': {
@@ -243,6 +297,34 @@ async function handleMessage(msg, sender) {
     case 'MATCH_URL': {
       const encoded = encodeURIComponent(msg.url);
       return authedFetch(`/opportunities/match-url?url=${encoded}`);
+    }
+
+    case 'CREATE_OPPORTUNITY_FROM_FORM': {
+      return authedFetch('/opportunities', {
+        method: 'POST',
+        body: JSON.stringify({
+          company: msg.company || 'Campus Drive',
+          role: msg.role || 'Application via Form',
+          ctc: msg.ctc || undefined,
+          location: msg.location || undefined,
+          status: 'applied',
+          employmentType: msg.employmentType || 'placement',
+          links: msg.formUrl ? [{ label: 'Application Form', url: msg.formUrl }] : [],
+          formSubmissions: msg.formSubmissions || [],
+          notes: 'Tracked automatically from OppTrack Chrome Extension.',
+        }),
+      });
+    }
+
+    case 'SAVE_FORM_TO_OPPORTUNITY': {
+      return authedFetch(`/opportunities/${msg.opportunityId}/form-submission`, {
+        method: 'POST',
+        body: JSON.stringify({
+          formUrl: msg.formUrl || '',
+          formTitle: msg.formTitle || '',
+          answers: msg.answers || [],
+        }),
+      });
     }
 
     // ── Form history ──────────────────────────────────────────────────────────

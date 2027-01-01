@@ -1108,15 +1108,54 @@ export default function Dashboard() {
             })}
           </div>
 
-          {/* Rejected Outcome Banner */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, padding: '10px 14px', background: 'var(--card-subtle)', borderRadius: 6, border: '1px solid var(--border)', fontSize: 12 }}>
-            <span style={{ color: 'var(--text-secondary)' }}>
-              <strong>{rejected}</strong> application{rejected === 1 ? '' : 's'} closed without offer.
-            </span>
-            <span style={{ color: 'var(--primary-brand-text)', fontWeight: 600 }}>
-              Outcome feedback updated
-            </span>
-          </div>
+          {/* Conversion Funnel & Due in 48h Priority */}
+          {(() => {
+            const getStageCount = (k) => stats?.byStatus?.[k] ?? opportunities.filter(o => o.status === k).length;
+            const appliedPlus = getStageCount('applied') + getStageCount('oa') + getStageCount('interview') + getStageCount('hr') + getStageCount('offer');
+            const oaPlus = getStageCount('oa') + getStageCount('interview') + getStageCount('hr') + getStageCount('offer');
+            const interviewPlus = getStageCount('interview') + getStageCount('hr') + getStageCount('offer');
+            const offerCount = getStageCount('offer');
+            const pct = (num, den) => (den > 0 ? `${Math.round((num / den) * 100)}%` : '0%');
+
+            const in48h = new Date(now.getTime() + 48 * 60 * 60 * 1000);
+            const urgentUnapplied = opportunities.filter(
+              (o) => o.status === 'not_applied' && o.deadline && new Date(o.deadline) >= now && new Date(o.deadline) <= in48h
+            );
+
+            return (
+              <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, padding: '10px 14px', background: 'var(--card-subtle)', borderRadius: 8, border: '1px solid var(--border)', fontSize: 12 }}>
+                  <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', color: 'var(--text-secondary)' }}>
+                    <span>Applied → OA: <strong style={{ color: 'var(--text-primary)' }}>{pct(oaPlus, appliedPlus)}</strong></span>
+                    <span>OA → Interview: <strong style={{ color: 'var(--text-primary)' }}>{pct(interviewPlus, oaPlus)}</strong></span>
+                    <span>Interview → Offer: <strong style={{ color: 'var(--text-primary)' }}>{pct(offerCount, interviewPlus)}</strong></span>
+                  </div>
+                  <span style={{ color: 'var(--text-secondary)' }}>
+                    <strong>{rejected}</strong> closed without offer
+                  </span>
+                </div>
+
+                {urgentUnapplied.length > 0 && (
+                  <div style={{ padding: '10px 14px', background: 'var(--warning-bg)', borderRadius: 8, border: '1px solid var(--border)', fontSize: 12 }}>
+                    <div style={{ fontWeight: 700, color: 'var(--warning)', marginBottom: 6 }}>
+                      Due in 48h &amp; Not Applied ({urgentUnapplied.length})
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {urgentUnapplied.slice(0, 4).map((u) => (
+                        <Link
+                          key={u._id}
+                          to={`/opportunities/${u._id}`}
+                          className="btn btn-secondary btn-sm"
+                        >
+                          {u.company} — {u.role}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </section>
       )}
 

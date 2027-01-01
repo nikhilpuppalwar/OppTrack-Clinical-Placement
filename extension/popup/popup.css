@@ -182,8 +182,8 @@ body {
 }
 
 .loading-progress-track {
-  width: 160px;
-  height: 4px;
+  width: 220px;
+  height: 6px;
   background: var(--border);
   border-radius: var(--radius-pill);
   overflow: hidden;
@@ -191,17 +191,63 @@ body {
 }
 
 .loading-progress-bar {
-  position: absolute;
+  position: relative;
   height: 100%;
-  width: 45%;
+  width: 15%;
   background: linear-gradient(90deg, #0D9488, #2563EB);
   border-radius: var(--radius-pill);
-  animation: indeterminateProgress 1.4s infinite ease-in-out;
+  transition: width 0.35s var(--ease-standard);
 }
 
-@keyframes indeterminateProgress {
-  0%   { left: -45%; }
-  100% { left: 100%; }
+.loading-server-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 220px;
+  margin-top: 16px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.loading-server-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+}
+
+.loading-server-name {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.loading-server-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+}
+
+.loading-server-pill.checking {
+  background: var(--card-subtle);
+  color: var(--text-secondary);
+}
+
+.loading-server-pill.starting {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.loading-server-pill.online {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.loading-server-pill.offline {
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 /* ── 2. Unified Header ── */

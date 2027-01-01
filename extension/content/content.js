@@ -16,8 +16,23 @@
 const NS = 'ot-ext'; // Namespace prefix
 const sessionCorrections = new Map();
 
-function msg(type, extra = {}) {
-  return chrome.runtime.sendMessage({ type, ...extra });
+async function msg(type, extra = {}) {
+  if (!chrome.runtime?.id) {
+    return {
+      ok: false,
+      contextInvalidated: true,
+      error: 'OppTrack extension was reloaded. Please refresh this Google Form tab.',
+    };
+  }
+  try {
+    return await chrome.runtime.sendMessage({ type, ...extra });
+  } catch (err) {
+    return {
+      ok: false,
+      contextInvalidated: true,
+      error: err?.message || 'Extension context invalidated. Please refresh this tab.',
+    };
+  }
 }
 
 function setNativeValue(el, value) {
@@ -117,6 +132,22 @@ function injectGlobalStyles() {
     .${NS}-dot.high   { background: #0D9488; }
     .${NS}-dot.medium { background: #F59E0B; }
     .${NS}-dot.manual { background: #2563EB; }
+
+    .${NS}-needs-input {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: 8px;
+      padding: 2px 8px;
+      border-radius: 9999px;
+      font-size: 10.5px;
+      font-weight: 600;
+      font-family: 'Inter', system-ui, sans-serif;
+      background: #FFFBEB;
+      color: #D97706;
+      border: 1px solid #FDE68A;
+      vertical-align: middle;
+    }
 
     /* Tooltip */
     .${NS}-tooltip {
@@ -277,6 +308,15 @@ function getQuestionLabel(block) {
   return '';
 }
 
+function isQuestionRequired(block) {
+  if (!block) return false;
+  if (block.querySelector('span.vnumgf, [aria-label*="Required" i], [aria-required="true"], [required]')) {
+    return true;
+  }
+  const heading = block.querySelector('.M7eMe, [role="heading"]');
+  return Boolean(heading && /\*\s*$/.test(heading.textContent.trim()));
+}
+
 function getChoiceLabel(el) {
   if (!el) return '';
   if (el.tagName?.toLowerCase() === 'input') {
@@ -368,7 +408,9 @@ function inspectQuestionBlock(block) {
   const listboxEl = block.querySelector('div[role="listbox"], div[role="combobox"]');
   if (listboxEl) {
     const optionEls = Array.from(block.querySelectorAll('div[role="option"]'));
-    const options = optionEls.map(getChoiceLabel).filter(Boolean);
+    const options = optionEls
+      .map(getChoiceLabel)
+      .filter((o) => o && !/^(choose|select(\s+an?\s+option)?|--\s*select\s*--)$/i.test(o.trim()));
     return { label, type: 'dropdown', listboxEl, optionEls, options };
   }
   const selectEl = block.querySelector('select');
@@ -808,6 +850,9 @@ async function performAIAutofill() {
 
   const answers = res.data?.answers || [];
   let filledCount = 0;
+  let confidenceSum = 0;
+  const skippedLabels = [];
+  let firstUnfilledBlock = null;
 
   answers.forEach((ans) => {
     const index = parseInt(ans.questionId.replace('q_', ''), 10);
@@ -817,8 +862,43 @@ async function performAIAutofill() {
     const confidence = ans.confidenceScore || 0;
     const val = ans.value || '';
 
-    // Requirement 4: Missing data / low confidence (< 40%) -> leave BLANK!
+    // Requirement 4: Missing data / low confidence (< 40%) -> leave BLANK & mark Needs Input + Add to Vault button!
     if (confidence < 0.4 || !val) {
+      const isRequired = isQuestionRequired(item.block);
+      skippedLabels.push(item.info.label);
+      if (!firstUnfilledBlock) firstUnfilledBlock = item.block;
+      const labelEl = item.block.querySelector('.M7eMe, [role="heading"]') || item.block;
+      if (labelEl && !labelEl.querySelector(`.${NS}-needs-input`)) {
+        const badge = document.createElement('span');
+        badge.className = `${NS}-needs-input`;
+        badge.textContent = isRequired ? 'Mandatory · Needs input' : 'Optional · Needs input';
+        badge.title = isRequired
+          ? 'Required by this form, missing in Profile Vault'
+          : 'Optional field, missing in Profile Vault';
+        labelEl.appendChild(badge);
+
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.textContent = '+ Add to Vault';
+        addBtn.style.cssText = 'margin-left:6px;padding:2px 8px;border-radius:9999px;font-size:10.5px;font-weight:600;background:#0D9488;color:#FFFFFF;border:none;cursor:pointer;vertical-align:middle;';
+        addBtn.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          showNewDataModal([{
+            id: `vault_${Date.now()}`,
+            label: item.info.label,
+            value: '',
+            required: isRequired,
+            applicable: true,
+            section: 'dynamic',
+            fieldType: item.info.type === 'paragraph' ? 'paragraph' : 'short_text',
+            reason: isRequired
+              ? 'Mandatory question — enter your value or mark N/A if not applicable (e.g., Diploma without Degree).'
+              : 'Optional question — enter a value, mark N/A, or uncheck to skip.',
+          }]);
+        };
+        labelEl.appendChild(addBtn);
+      }
       return;
     }
 
@@ -835,10 +915,35 @@ async function performAIAutofill() {
     const success = setAnswerOnBlock(item.info, val);
     if (success) {
       filledCount++;
+      confidenceSum += confidence;
       const targetContainer = item.info.element?.parentElement || item.block.querySelector('.M7eMe') || item.block;
       injectConfidenceDot(targetContainer, confidence, ans.matchedField || 'AI Match', ans.reason);
+    } else {
+      skippedLabels.push(item.info.label);
+      if (!firstUnfilledBlock) firstUnfilledBlock = item.block;
     }
   });
+
+  if (firstUnfilledBlock) {
+    firstUnfilledBlock.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  const avgConfidence = filledCount > 0 ? Math.round((confidenceSum / filledCount) * 100) : 0;
+
+  // Cache filled answers locally for instant Draft Recovery & auto-save on submit
+  if (filledCount > 0 && chrome.storage?.local) {
+    try {
+      const formKey = window.location.origin + window.location.pathname;
+      const draftAnswers = answers
+        .filter((a) => (a.confidenceScore || 0) >= 0.4 && a.value && !a.sensitive)
+        .map((a) => ({ questionId: a.questionId, value: a.value, confidenceScore: a.confidenceScore, matchedField: a.matchedField }));
+      const captured = collectFilledFormAnswers();
+      chrome.storage.local.set({
+        [`opptrack_draft_${formKey}`]: { savedAt: Date.now(), answers: draftAnswers },
+        [`opptrack_last_filled_${formKey}`]: captured,
+      }).catch(() => {});
+    } catch {}
+  }
 
   // Record in Form History so Recent Forms in extension popup is immediately updated!
   msg('POST_FORM_HISTORY', {
@@ -850,7 +955,12 @@ async function performAIAutofill() {
     },
   }).catch(() => {});
 
-  return { fieldsFilledCount: filledCount };
+  return {
+    fieldsFilledCount: filledCount,
+    totalQuestions: questions.length,
+    avgConfidence,
+    skippedLabels,
+  };
 }
 
 // ─── File Helper Card Builder ─────────────────────────────────────────────────
@@ -944,6 +1054,7 @@ async function analyzeAndSaveNewData() {
       label: info.label,
       value: currentValue.trim(),
       type: info.type,
+      required: isQuestionRequired(block),
       options: info.options || [],
       placeholder: info.placeholder || '',
     });
@@ -1008,16 +1119,22 @@ function showNewDataModal(items) {
             .map(
               (item) => `
             <div class="${NS}-item-row" style="background:#F8FAFD;border:1px solid #E5EAF0;border-radius:10px;padding:12px;margin-bottom:12px;display:flex;gap:12px;align-items:flex-start;">
-              <input type="checkbox" id="chk_${item.id}" data-id="${item.id}" checked style="margin-top:6px;accent-color:#18B7A0;cursor:pointer;flex-shrink:0;" />
+              <input type="checkbox" id="chk_${item.id}" data-id="${item.id}" checked style="margin-top:6px;accent-color:#0D9488;cursor:pointer;flex-shrink:0;" />
               <div class="${NS}-item-info" style="flex:1;">
-                <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
-                  <span class="${NS}-item-label" style="font-size:13px;font-weight:700;color:#0B1F3A;">${item.label}</span>
-                  ${item.isFile ? `<span style="font-size:10px;font-weight:700;background:#EDE9FE;color:#5B21B6;padding:1px 6px;border-radius:4px;">File Upload</span>` : ''}
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;flex-wrap:wrap;">
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span class="${NS}-item-label" style="font-size:13px;font-weight:700;color:#0B1F3A;">${item.label}</span>
+                    <span style="font-size:10px;font-weight:700;background:${item.required ? '#FEF2F2' : '#F1F5F9'};color:${item.required ? '#DC2626' : '#475569'};border:1px solid ${item.required ? '#FECACA' : '#E2E8F0'};padding:1px 6px;border-radius:4px;">${item.required ? 'Mandatory' : 'Optional'}</span>
+                    ${item.isFile ? `<span style="font-size:10px;font-weight:700;background:#EDE9FE;color:#5B21B6;padding:1px 6px;border-radius:4px;">File Upload</span>` : ''}
+                  </div>
+                  <button type="button" class="${NS}-na-btn" data-id="${item.id}" style="font-size:10.5px;font-weight:600;background:#FFFBEB;color:#D97706;border:1px solid #FDE68A;padding:2px 8px;border-radius:9999px;cursor:pointer;">
+                    Mark N/A
+                  </button>
                 </div>
                 <div style="margin:4px 0;">
-                  <input type="text" id="val_${item.id}" value="${item.value || ''}" placeholder="${item.isFile ? 'e.g. Google Drive Link or File Name' : 'Enter value to save into vault...'}" style="width:100%;padding:7px 10px;border:1px solid #CBD5E1;border-radius:6px;font-size:12.5px;color:#0B1F3A;background:#FFFFFF;outline:none;box-sizing:border-box;" />
+                  <input type="text" id="val_${item.id}" value="${item.value || ''}" placeholder="${item.isFile ? 'e.g. Google Drive Link or File Name' : 'Enter value to save into Profile Vault (or click Mark N/A)...'}" style="width:100%;padding:7px 10px;border:1px solid #CBD5E1;border-radius:6px;font-size:12.5px;color:#0B1F3A;background:#FFFFFF;outline:none;box-sizing:border-box;" />
                 </div>
-                <div class="${NS}-item-reason" style="font-size:11.5px;color:#667085;margin-top:4px;">${item.reason}</div>
+                <div class="${NS}-item-reason" style="font-size:11.5px;color:#667085;margin-top:4px;">${item.applicabilityReason || item.reason || ''}</div>
               </div>
             </div>
           `
@@ -1027,7 +1144,7 @@ function showNewDataModal(items) {
       </div>
       <div class="${NS}-modal-footer" style="padding:14px 20px;border-top:1px solid #E5EAF0;display:flex;justify-content:flex-end;gap:10px;background:#F8FAFD;">
         <button id="${NS}-cancel-btn" class="${NS}-btn" style="background:#FFFFFF;border:1px solid #E5EAF0;color:#667085;padding:8px 16px;border-radius:6px;cursor:pointer;">Cancel</button>
-        <button id="${NS}-save-db-btn" class="${NS}-btn" style="background:#0B1F3A;color:#FFFFFF;padding:8px 18px;border-radius:6px;font-weight:700;cursor:pointer;">💾 Send to Profile Vault</button>
+        <button id="${NS}-save-db-btn" class="${NS}-btn" style="background:#0D9488;color:#FFFFFF;border:none;padding:8px 18px;border-radius:6px;font-weight:700;cursor:pointer;">Add to Profile Vault &amp; Update Vector</button>
       </div>
     </div>
   `;
@@ -1037,10 +1154,23 @@ function showNewDataModal(items) {
   document.getElementById(`${NS}-close-modal`).onclick = () => overlay.remove();
   document.getElementById(`${NS}-cancel-btn`).onclick = () => overlay.remove();
 
+  overlay.querySelectorAll(`.${NS}-na-btn`).forEach((btn) => {
+    btn.onclick = () => {
+      const id = btn.getAttribute('data-id');
+      const input = document.getElementById(`val_${id}`);
+      const chk = document.getElementById(`chk_${id}`);
+      if (input) {
+        input.value = 'N/A';
+        input.dataset.notApplicable = 'true';
+      }
+      if (chk) chk.checked = true;
+    };
+  });
+
   document.getElementById(`${NS}-save-db-btn`).onclick = async () => {
     const saveBtn = document.getElementById(`${NS}-save-db-btn`);
     saveBtn.disabled = true;
-    saveBtn.textContent = 'Sending to Vault…';
+    saveBtn.textContent = 'Saving & Updating Vector…';
 
     const fieldsToSave = items
       .filter((it) => {
@@ -1049,22 +1179,26 @@ function showNewDataModal(items) {
       })
       .map((it) => {
         const valInput = document.getElementById(`val_${it.id}`);
+        const val = valInput ? valInput.value.trim() : it.value;
         return {
           ...it,
-          value: valInput ? valInput.value.trim() : it.value,
+          value: val,
+          notApplicable: valInput?.dataset?.notApplicable === 'true' || /^n\/?a$/i.test(val),
         };
-      });
+      })
+      .filter((it) => it.value);
 
     if (!fieldsToSave.length) {
-      alert('Please select at least one item to save.');
+      alert('Please enter a value (or click Mark N/A) for at least one checked item.');
       saveBtn.disabled = false;
-      saveBtn.textContent = '💾 Send to Profile Vault';
+      saveBtn.textContent = 'Add to Profile Vault & Update Vector';
       return;
     }
 
     const syncRes = await msg('SYNC_NEW_DATA', {
       payload: {
         fieldsToSave,
+        directSave: true,
         formUrl: window.location.href,
         formTitle: document.title || 'Google Form',
       }
@@ -1074,10 +1208,145 @@ function showNewDataModal(items) {
     if (syncRes.ok) {
       alert(
         syncRes.data?.message ||
-          'Candidate fields sent to your OppTrack Profile Vault! Please open OppTrack to review and verify the AI suggestions.'
+          'Saved to Profile Vault and updated Vector DB!'
       );
     } else {
       alert(`Failed to save: ${syncRes.data?.message || syncRes.error}`);
+    }
+  };
+}
+
+function collectFilledFormAnswers() {
+  const blocks = Array.from(document.querySelectorAll('div[role="listitem"], .Qr7Oae, .freebirdFormviewerViewNumberedItemContainer'));
+  const answers = [];
+  blocks.forEach((block) => {
+    const info = extractBlockInfo(block);
+    if (!info || !info.label) return;
+    let val = '';
+    if (info.element) {
+      val = info.element.value || '';
+    } else if (info.type === 'radio' && info.radioEls) {
+      const checked = info.radioEls.find((r) => r.getAttribute('aria-checked') === 'true' || r.checked);
+      if (checked) val = getChoiceLabel(checked);
+    } else if (info.type === 'checkbox' && info.checkEls) {
+      const checked = info.checkEls.filter((c) => c.getAttribute('aria-checked') === 'true' || c.checked);
+      if (checked.length) val = checked.map(getChoiceLabel).filter(Boolean).join(', ');
+    } else if (info.type === 'dropdown') {
+      if (info.selectEl) val = info.selectEl.options[info.selectEl.selectedIndex]?.text || '';
+      else if (info.listboxEl) val = getChoiceLabel(info.listboxEl) || '';
+    } else if (info.type === 'date_parts') {
+      const d = info.dayInput?.value || '';
+      const m = info.monthInput?.value || '';
+      const y = info.yearInput?.value || '';
+      if (d && m && y) val = `${y}-${m}-${d}`;
+    } else if (info.type === 'time_parts') {
+      const h = info.hourInput?.value || '';
+      const min = info.minuteInput?.value || '';
+      if (h && min) val = `${h}:${min}`;
+    }
+    val = String(val).trim();
+    if (val && !/^(choose|select(\s+an?\s+option)?|--\s*select\s*--)$/i.test(val)) {
+      answers.push({ label: info.label, value: val });
+    }
+  });
+  return {
+    formUrl: window.location.href,
+    formTitle: document.title || 'Google Form',
+    answers,
+  };
+}
+
+function showSaveToOpportunityModal(captured) {
+  const existing = document.getElementById(`${NS}-modal-overlay`);
+  if (existing) existing.remove();
+
+  const rawTitle = (captured.formTitle || '').replace(/\s*-\s*Google Forms\s*$/i, '').trim();
+  const guessedCompany = rawTitle.split(/[-|–:]/)[0]?.trim() || '';
+
+  const overlay = document.createElement('div');
+  overlay.id = `${NS}-modal-overlay`;
+  overlay.className = `${NS}-modal-overlay`;
+
+  overlay.innerHTML = `
+    <div class="${NS}-modal-card" style="max-width:460px;">
+      <div class="${NS}-modal-header">
+        <div class="${NS}-modal-title">Save Filled Form to Opportunity</div>
+        <button id="${NS}-close-opp-modal" style="background:none;border:none;color:#667085;font-size:18px;cursor:pointer;line-height:1;">✕</button>
+      </div>
+      <div class="${NS}-modal-body">
+        <p style="font-size:12.5px;color:#667085;margin-bottom:12px;line-height:1.5;">
+          This form was not fetched from Gmail. Enter the company and job details below to create its Opportunity page and save all <strong>${captured.answers.length}</strong> filled answer(s).
+        </p>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div>
+            <label style="display:block;font-size:12px;font-weight:600;color:#0F172A;margin-bottom:4px;">Company Name *</label>
+            <input type="text" id="${NS}-opp-company" value="${guessedCompany.replace(/"/g, '&quot;')}" placeholder="e.g. PubMatic India" style="width:100%;padding:8px 10px;border:1px solid #CBD5E1;border-radius:6px;font-size:13px;color:#0F172A;background:#FFFFFF;box-sizing:border-box;" />
+          </div>
+          <div>
+            <label style="display:block;font-size:12px;font-weight:600;color:#0F172A;margin-bottom:4px;">Job Role / Title *</label>
+            <input type="text" id="${NS}-opp-role" value="${rawTitle.replace(/"/g, '&quot;')}" placeholder="e.g. Software Engineer Intern" style="width:100%;padding:8px 10px;border:1px solid #CBD5E1;border-radius:6px;font-size:13px;color:#0F172A;background:#FFFFFF;box-sizing:border-box;" />
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div>
+              <label style="display:block;font-size:12px;font-weight:600;color:#0F172A;margin-bottom:4px;">CTC / Stipend</label>
+              <input type="text" id="${NS}-opp-ctc" placeholder="e.g. 10 LPA" style="width:100%;padding:8px 10px;border:1px solid #CBD5E1;border-radius:6px;font-size:13px;color:#0F172A;background:#FFFFFF;box-sizing:border-box;" />
+            </div>
+            <div>
+              <label style="display:block;font-size:12px;font-weight:600;color:#0F172A;margin-bottom:4px;">Location</label>
+              <input type="text" id="${NS}-opp-location" placeholder="e.g. Pune / Hybrid" style="width:100%;padding:8px 10px;border:1px solid #CBD5E1;border-radius:6px;font-size:13px;color:#0F172A;background:#FFFFFF;box-sizing:border-box;" />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="${NS}-modal-footer" style="padding:14px 20px;border-top:1px solid #E5EAF0;display:flex;justify-content:flex-end;gap:10px;background:#F8FAFD;">
+        <button id="${NS}-cancel-opp-modal" class="${NS}-btn" style="background:#FFFFFF;border:1px solid #E5EAF0;color:#667085;padding:8px 16px;border-radius:6px;cursor:pointer;">Cancel</button>
+        <button id="${NS}-confirm-opp-modal" class="${NS}-btn" style="background:#0D9488;color:#FFFFFF;border:none;padding:8px 18px;border-radius:6px;font-weight:700;cursor:pointer;">Create &amp; Save Answers</button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(overlay);
+  document.getElementById(`${NS}-close-opp-modal`).onclick = () => overlay.remove();
+  document.getElementById(`${NS}-cancel-opp-modal`).onclick = () => overlay.remove();
+
+  document.getElementById(`${NS}-confirm-opp-modal`).onclick = async () => {
+    const company = document.getElementById(`${NS}-opp-company`).value.trim();
+    const role = document.getElementById(`${NS}-opp-role`).value.trim();
+    const ctc = document.getElementById(`${NS}-opp-ctc`).value.trim();
+    const location = document.getElementById(`${NS}-opp-location`).value.trim();
+    if (!company || !role) {
+      alert('Please enter both Company Name and Job Role.');
+      return;
+    }
+
+    const btn = document.getElementById(`${NS}-confirm-opp-modal`);
+    btn.disabled = true;
+    btn.textContent = 'Saving…';
+
+    const res = await msg('CREATE_OPPORTUNITY_FROM_FORM', {
+      company,
+      role,
+      ctc,
+      location,
+      formUrl: captured.formUrl,
+      formSubmissions: [{
+        formUrl: captured.formUrl,
+        formTitle: captured.formTitle,
+        answers: captured.answers,
+      }],
+    });
+    overlay.remove();
+
+    if (res.ok) {
+      const oppId = res.data?._id;
+      const openBtn = document.getElementById(`${NS}-float-open-opp`);
+      if (openBtn && oppId) {
+        openBtn.dataset.oppId = oppId;
+        openBtn.style.display = 'inline-flex';
+      }
+      alert(`Created ${company} (${role}) and saved ${captured.answers.length} filled answer(s) to OpportunityDetail!`);
+    } else {
+      alert(`Failed to save: ${res.data?.message || res.error || 'Server error'}`);
     }
   };
 }
@@ -1095,9 +1364,19 @@ function injectFloatingToolbar() {
     <span style="font-weight:700;font-size:12px;color:#FFFFFF;display:flex;align-items:center;gap:6px;"><span style="width:7px;height:7px;border-radius:50%;background:#18B7A0;display:inline-block;box-shadow:0 0 6px #18B7A0;"></span> OppTrack AI</span>
     <button id="${NS}-float-autofill" class="${NS}-btn">✨ AI Autofill</button>
     <button id="${NS}-float-analyze" class="${NS}-btn ${NS}-btn-secondary">🔍 Save New Data</button>
+    <button id="${NS}-float-save-opp" class="${NS}-btn ${NS}-btn-secondary">Save to Opportunity</button>
+    <button id="${NS}-float-open-opp" class="${NS}-btn ${NS}-btn-secondary" style="display:none;">Open Opportunity →</button>
   `;
 
   document.body.appendChild(bar);
+
+  const openOppBtn = document.getElementById(`${NS}-float-open-opp`);
+  openOppBtn.onclick = () => {
+    const oppId = openOppBtn.dataset.oppId;
+    if (oppId) {
+      window.open(`https://opp-track-clinical-placement.vercel.app/opportunities/${oppId}`, '_blank');
+    }
+  };
 
   document.getElementById(`${NS}-float-autofill`).onclick = async () => {
     const btn = document.getElementById(`${NS}-float-autofill`);
@@ -1111,6 +1390,44 @@ function injectFloatingToolbar() {
 
   document.getElementById(`${NS}-float-analyze`).onclick = () => {
     analyzeAndSaveNewData();
+  };
+
+  document.getElementById(`${NS}-float-save-opp`).onclick = async () => {
+    const btn = document.getElementById(`${NS}-float-save-opp`);
+    btn.disabled = true;
+    btn.textContent = 'Saving…';
+
+    const captured = collectFilledFormAnswers();
+    if (!captured.answers.length) {
+      alert('No filled answers found on this form yet. Fill or autofill the form first.');
+      btn.disabled = false;
+      btn.textContent = 'Save to Opportunity';
+      return;
+    }
+
+    const matchRes = await msg('MATCH_URL', { url: captured.formUrl });
+    if (matchRes.ok && matchRes.data?._id) {
+      const saveRes = await msg('SAVE_FORM_TO_OPPORTUNITY', {
+        opportunityId: matchRes.data._id,
+        formUrl: captured.formUrl,
+        formTitle: captured.formTitle,
+        answers: captured.answers,
+      });
+      btn.disabled = false;
+      if (saveRes.ok) {
+        btn.textContent = `✓ Saved (${matchRes.data.company})`;
+        openOppBtn.dataset.oppId = matchRes.data._id;
+        openOppBtn.style.display = 'inline-flex';
+        setTimeout(() => (btn.textContent = 'Save to Opportunity'), 3500);
+      } else {
+        btn.textContent = 'Save to Opportunity';
+        alert(`Failed to save: ${saveRes.data?.message || saveRes.error}`);
+      }
+    } else {
+      btn.disabled = false;
+      btn.textContent = 'Save to Opportunity';
+      showSaveToOpportunityModal(captured);
+    }
   };
 }
 
@@ -1129,6 +1446,41 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       });
     return true;
   }
+  if (message.type === 'GET_FILLED_FORM_DATA') {
+    const captured = collectFilledFormAnswers();
+    sendResponse({ ok: true, ...captured });
+    return false;
+  }
+
+  if (message.type === 'RESTORE_DRAFT') {
+    (async () => {
+      try {
+        const formKey = window.location.origin + window.location.pathname;
+        const stored = await chrome.storage.local.get(`opptrack_draft_${formKey}`);
+        const draft = stored[`opptrack_draft_${formKey}`];
+        if (!draft?.answers?.length) {
+          sendResponse({ fieldsFilledCount: 0, message: 'No saved draft found.' });
+          return;
+        }
+        const blocks = Array.from(document.querySelectorAll('div[role="listitem"], .Qr7Oae, .freebirdFormviewerViewNumberedItemContainer'));
+        let restored = 0;
+        blocks.forEach((block, index) => {
+          const info = extractBlockInfo(block);
+          const match = draft.answers.find((a) => a.questionId === `q_${index}`);
+          if (match && info && setAnswerOnBlock(info, match.value)) {
+            restored++;
+            const targetContainer = info.element?.parentElement || block.querySelector('.M7eMe') || block;
+            injectConfidenceDot(targetContainer, match.confidenceScore || 0.85, match.matchedField || 'Draft Restored', 'Restored from local form draft cache');
+          }
+        });
+        sendResponse({ fieldsFilledCount: restored });
+      } catch (err) {
+        sendResponse({ fieldsFilledCount: 0, error: err.message });
+      }
+    })();
+    return true;
+  }
+
   if (message.type === 'ANALYZE_NEW_DATA_NOW') {
     analyzeAndSaveNewData()
       .then(() => {

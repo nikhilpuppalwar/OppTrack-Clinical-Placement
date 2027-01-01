@@ -90,6 +90,69 @@ const PRESET_MODELS = {
 let isCustomProvider = false;
 let isCustomModel = false;
 
+function setLoadingProgress(percent, text) {
+  const bar = $('loading-progress-bar');
+  const track = $('loading-progress-track');
+  const statusEl = $('loading-status-text');
+  if (bar) bar.style.width = `${Math.min(100, Math.max(0, percent))}%`;
+  if (track) track.setAttribute('aria-valuenow', String(Math.round(percent)));
+  if (statusEl && text) statusEl.textContent = text;
+}
+
+function updateServerPill(id, state, label) {
+  const el = $(id);
+  if (!el) return;
+  el.className = `loading-server-pill ${state}`;
+  el.textContent = label;
+}
+
+async function ensureServersReady() {
+  const retryBtn = $('retry-servers-btn');
+  if (retryBtn) retryBtn.classList.add('hidden');
+
+  updateServerPill('vercel-server-pill', 'checking', 'Checking…');
+  updateServerPill('render-server-pill', 'checking', 'Checking…');
+  setLoadingProgress(15, 'Checking Vercel & Render servers…');
+
+  const maxAttempts = 18; // ~45s max for Render free-tier cold start
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const res = await msg('CHECK_SERVERS');
+    const vercelOk = Boolean(res?.vercelOk);
+    const renderOk = Boolean(res?.renderOk);
+
+    updateServerPill('vercel-server-pill', vercelOk ? 'online' : 'starting', vercelOk ? 'Online' : 'Waking up…');
+    updateServerPill('render-server-pill', renderOk ? 'online' : 'starting', renderOk ? 'Online' : 'Starting…');
+
+    if (vercelOk && renderOk) {
+      setLoadingProgress(75, 'Servers online — verifying session…');
+      return true;
+    }
+
+    const progress = 20 + Math.min(50, Math.round((attempt / maxAttempts) * 50));
+    const target = !renderOk && !vercelOk ? 'Render & Vercel servers' : !renderOk ? 'Render API server' : 'Vercel web server';
+    setLoadingProgress(progress, `Starting ${target}… (${attempt}/${maxAttempts})`);
+
+    await new Promise(r => setTimeout(r, 2500));
+  }
+
+  // Final state if still unreachable
+  const finalCheck = await msg('CHECK_SERVERS');
+  updateServerPill('vercel-server-pill', finalCheck?.vercelOk ? 'online' : 'offline', finalCheck?.vercelOk ? 'Online' : 'Offline');
+  updateServerPill('render-server-pill', finalCheck?.renderOk ? 'online' : 'offline', finalCheck?.renderOk ? 'Online' : 'Offline');
+
+  if (finalCheck?.renderOk && finalCheck?.vercelOk) {
+    setLoadingProgress(75, 'Servers online — verifying session…');
+    return true;
+  }
+
+  setLoadingProgress(70, 'Server did not respond in time. Please retry.');
+  if (retryBtn) {
+    retryBtn.classList.remove('hidden');
+    retryBtn.onclick = () => init();
+  }
+  return false;
+}
+
 // ─── Init ─────────────────────────────────────────────────────────────────────
 async function init() {
   await setupTheme();
@@ -98,10 +161,13 @@ async function init() {
   hide('login-view');
   hide('main-view');
 
-  const startTime = Date.now();
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   currentTab = tab;
 
+  const serversReady = await ensureServersReady();
+  if (!serversReady) return;
+
+  setLoadingProgress(85, 'Syncing OppTrack session…');
   let auth = await msg('GET_AUTH');
 
   if (!auth.token) {
@@ -112,13 +178,8 @@ async function init() {
     }
   }
 
-  // Ensure a smooth ~350ms minimum duration so the user sees the professional loading animation without white screen
-  const elapsed = Date.now() - startTime;
-  if (elapsed < 350) {
-    await new Promise(r => setTimeout(r, 350 - elapsed));
-  }
-
   if (!auth.token) {
+    setLoadingProgress(100, 'Ready');
     hide('loading-view');
     show('login-view');
     hide('main-view');
@@ -126,6 +187,7 @@ async function init() {
   }
 
   // Actively verify token with backend
+  setLoadingProgress(95, 'Loading your profile…');
   const verifyRes = await msg('GET_PROFILE');
   if (!verifyRes.ok && verifyRes.status === 401) {
     console.warn('OppTrack: Token expired or rejected by server.');
@@ -137,6 +199,7 @@ async function init() {
     return;
   }
 
+  setLoadingProgress(100, 'Ready');
   hide('loading-view');
   show('main-view');
   hide('login-view');
@@ -155,6 +218,15 @@ async function init() {
     $('status-text').textContent = 'Google Form detected — ready for AI fill';
     $('autofill-btn').disabled = false;
     $('analyze-btn').disabled = false;
+    if ($('save-to-opp-btn')) $('save-to-opp-btn').disabled = false;
+
+    try {
+      const formKey = new URL(tab.url).origin + new URL(tab.url).pathname;
+      const draftData = await chrome.storage.local.get(`opptrack_draft_${formKey}`);
+      if (draftData?.[`opptrack_draft_${formKey}`]?.answers?.length && $('restore-draft-btn')) {
+        $('restore-draft-btn').classList.remove('hidden');
+      }
+    } catch {}
 
     try {
       const res = await msg('MATCH_URL', { url: tab.url });
@@ -162,6 +234,15 @@ async function init() {
         matchedOpp = res.data;
         $('opp-title').textContent = `${matchedOpp.company} — ${matchedOpp.role}`;
         $('opp-banner').classList.remove('hidden');
+        if ($('open-opp-detail-btn')) $('open-opp-detail-btn').classList.remove('hidden');
+
+        if (matchedOpp.eligibilityCheckResult?.status === 'not_eligible' && $('elig-warning')) {
+          const minCgpa = matchedOpp.eligibility?.minCGPA;
+          $('elig-warning').textContent = minCgpa != null
+            ? `Eligibility warning: Profile does not meet cut-off (Min CGPA: ${minCgpa}).`
+            : 'Eligibility warning: Your profile may not meet this drive\'s criteria.';
+          $('elig-warning').classList.remove('hidden');
+        }
 
         await msg('REGISTER_PENDING_SUBMISSION', {
           tabId: tab.id,
@@ -171,6 +252,8 @@ async function init() {
           formUrl: tab.url,
           userOptedIn: false,
         });
+      } else if ($('track-unlinked-btn')) {
+        $('track-unlinked-btn').classList.remove('hidden');
       }
     } catch (e) {
       console.error('OppTrack: match-url failed', e);
@@ -180,6 +263,7 @@ async function init() {
     $('status-text').textContent = 'Open a Google Form to use AI features';
     $('autofill-btn').disabled = true;
     $('analyze-btn').disabled = true;
+    if ($('save-to-opp-btn')) $('save-to-opp-btn').disabled = true;
   }
 
   loadRecentForms();
@@ -678,7 +762,11 @@ $('autofill-btn').addEventListener('click', async () => {
     const result = await chrome.tabs.sendMessage(currentTab.id, { type: 'AUTOFILL_NOW' });
 
     if (result?.fieldsFilledCount !== undefined) {
-      $('status-text').textContent = `AI filled ${result.fieldsFilledCount} field(s)`;
+      const total = result.totalQuestions || result.fieldsFilledCount;
+      const scoreText = result.avgConfidence ? ` · ${result.avgConfidence}% avg match` : '';
+      const skippedCount = result.skippedLabels?.length || 0;
+      const skippedText = skippedCount > 0 ? ` (${skippedCount} need input)` : '';
+      $('status-text').textContent = `Filled ${result.fieldsFilledCount}/${total} fields${scoreText}${skippedText}`;
 
       await msg('POST_FORM_HISTORY', {
         payload: {
@@ -723,6 +811,155 @@ $('autofill-btn').addEventListener('click', async () => {
     $('autofill-btn').disabled = false;
   }, 2500);
 });
+
+// ─── Restore Draft Trigger ────────────────────────────────────────────────────
+if ($('restore-draft-btn')) {
+  $('restore-draft-btn').addEventListener('click', async () => {
+    if (!currentTab) return;
+    $('restore-draft-btn').disabled = true;
+    try {
+      const res = await chrome.tabs.sendMessage(currentTab.id, { type: 'RESTORE_DRAFT' });
+      if (res?.fieldsFilledCount !== undefined) {
+        $('status-text').textContent = `Restored ${res.fieldsFilledCount} field(s) from draft cache`;
+      }
+    } catch {
+      $('status-text').textContent = 'Could not restore draft — reload page';
+    } finally {
+      $('restore-draft-btn').disabled = false;
+    }
+  });
+}
+
+// ─── Save Filled Answers to OpportunityDetail ─────────────────────────────────
+let pendingCapturedForm = null;
+
+if ($('save-to-opp-btn')) {
+  $('save-to-opp-btn').addEventListener('click', async () => {
+    if (!currentTab) return;
+    const btn = $('save-to-opp-btn');
+    btn.disabled = true;
+    try {
+      const captured = await chrome.tabs.sendMessage(currentTab.id, { type: 'GET_FILLED_FORM_DATA' });
+      if (!captured?.answers?.length) {
+        $('status-text').textContent = 'No filled answers found on this form yet.';
+        btn.disabled = false;
+        return;
+      }
+
+      if (matchedOpp?._id) {
+        const res = await msg('SAVE_FORM_TO_OPPORTUNITY', {
+          opportunityId: matchedOpp._id,
+          formUrl: captured.formUrl,
+          formTitle: captured.formTitle,
+          answers: captured.answers,
+        });
+        if (res.ok) {
+          $('status-text').textContent = `Saved ${captured.answers.length} filled answer(s) to ${matchedOpp.company}!`;
+          if ($('open-opp-detail-btn')) $('open-opp-detail-btn').classList.remove('hidden');
+        } else {
+          $('status-text').textContent = res.data?.message || 'Failed to save answers';
+        }
+        btn.disabled = false;
+      } else {
+        // Not fetched from Gmail — ask user for company & job details
+        pendingCapturedForm = captured;
+        const rawTitle = (captured.formTitle || '').replace(/\s*-\s*Google Forms\s*$/i, '').trim();
+        if ($('new-opp-company')) $('new-opp-company').value = rawTitle.split(/[-|–:]/)[0]?.trim() || '';
+        if ($('new-opp-role')) $('new-opp-role').value = rawTitle;
+        if ($('new-opp-details-card')) $('new-opp-details-card').classList.remove('hidden');
+        $('status-text').textContent = `Captured ${captured.answers.length} answers — enter company details below.`;
+        btn.disabled = false;
+      }
+    } catch {
+      $('status-text').textContent = 'Could not read form — reload the Google Form tab';
+      btn.disabled = false;
+    }
+  });
+}
+
+if ($('cancel-save-opp-btn')) {
+  $('cancel-save-opp-btn').addEventListener('click', () => {
+    pendingCapturedForm = null;
+    if ($('new-opp-details-card')) $('new-opp-details-card').classList.add('hidden');
+  });
+}
+
+if ($('confirm-save-opp-btn')) {
+  $('confirm-save-opp-btn').addEventListener('click', async () => {
+    const company = $('new-opp-company')?.value.trim();
+    const role = $('new-opp-role')?.value.trim();
+    const ctc = $('new-opp-ctc')?.value.trim();
+    const location = $('new-opp-location')?.value.trim();
+    if (!company || !role) {
+      $('status-text').textContent = 'Please enter both Company Name and Job Role.';
+      return;
+    }
+
+    const confirmBtn = $('confirm-save-opp-btn');
+    confirmBtn.disabled = true;
+    const res = await msg('CREATE_OPPORTUNITY_FROM_FORM', {
+      company,
+      role,
+      ctc,
+      location,
+      formUrl: pendingCapturedForm?.formUrl || currentTab?.url,
+      formSubmissions: pendingCapturedForm
+        ? [{
+            formUrl: pendingCapturedForm.formUrl,
+            formTitle: pendingCapturedForm.formTitle,
+            answers: pendingCapturedForm.answers,
+          }]
+        : [],
+    });
+    confirmBtn.disabled = false;
+
+    if (res.ok && res.data) {
+      matchedOpp = res.data;
+      $('opp-title').textContent = `${matchedOpp.company} — ${matchedOpp.role}`;
+      $('opp-banner').classList.remove('hidden');
+      if ($('open-opp-detail-btn')) $('open-opp-detail-btn').classList.remove('hidden');
+      if ($('track-unlinked-btn')) $('track-unlinked-btn').classList.add('hidden');
+      if ($('new-opp-details-card')) $('new-opp-details-card').classList.add('hidden');
+      $('status-text').textContent = `Created ${matchedOpp.company} & saved ${pendingCapturedForm?.answers?.length || 0} answers!`;
+      pendingCapturedForm = null;
+    } else {
+      $('status-text').textContent = res.data?.message || 'Failed to create opportunity';
+    }
+  });
+}
+
+if ($('open-opp-detail-btn')) {
+  $('open-opp-detail-btn').addEventListener('click', () => {
+    if (matchedOpp?._id) {
+      chrome.tabs.create({ url: `https://opp-track-clinical-placement.vercel.app/opportunities/${matchedOpp._id}` });
+    }
+  });
+}
+
+// ─── Track Unlinked Form Trigger ──────────────────────────────────────────────
+if ($('track-unlinked-btn')) {
+  $('track-unlinked-btn').addEventListener('click', async () => {
+    if (!currentTab) return;
+    const btn = $('track-unlinked-btn');
+    btn.disabled = true;
+    const rawTitle = (currentTab.title || 'Campus Drive Form').replace(/\s*-\s*Google Forms\s*$/i, '').trim();
+    const res = await msg('CREATE_OPPORTUNITY_FROM_FORM', {
+      company: rawTitle.split(/[-|–:]/)[0]?.trim() || rawTitle,
+      role: rawTitle,
+      formUrl: currentTab.url,
+    });
+    if (res.ok && res.data) {
+      matchedOpp = res.data;
+      $('opp-title').textContent = `${matchedOpp.company} — ${matchedOpp.role}`;
+      $('opp-banner').classList.remove('hidden');
+      btn.classList.add('hidden');
+      $('status-text').textContent = 'Tracked in OppTrack as Applied!';
+    } else {
+      btn.disabled = false;
+      $('status-text').textContent = res.data?.message || 'Failed to track form';
+    }
+  });
+}
 
 // ─── Analyze & Save New Data Trigger ──────────────────────────────────────────
 $('analyze-btn').addEventListener('click', async () => {

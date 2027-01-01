@@ -8,7 +8,6 @@ export default function CookieConsent() {
   useEffect(() => {
     const consent = localStorage.getItem('opptrack_consent_accepted');
     if (!consent) {
-      // Small timeout so it doesn't jarringly pop on immediate page paint
       const timer = setTimeout(() => setVisible(true), 800);
       return () => clearTimeout(timer);
     }
@@ -24,76 +23,50 @@ export default function CookieConsent() {
   return (
     <aside
       aria-label="Privacy and Cookie Consent"
-      className="screen-enter"
       style={{
         position: 'fixed',
-        bottom: 20,
-        left: 20,
-        right: 20,
-        maxWidth: 580,
+        bottom: 0,
+        left: 0,
+        right: 0,
         zIndex: 99999,
         background: 'var(--surface)',
         color: 'var(--text-primary)',
-        borderRadius: 12,
-        padding: '16px 20px',
-        border: '1px solid var(--border)',
-        boxShadow: 'var(--shadow-lg)',
+        padding: '12px 24px',
+        borderTop: '1px solid var(--border)',
+        boxShadow: 'var(--shadow-md)',
         display: 'flex',
-        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
         gap: 12,
-        fontFamily: 'inherit'
+        fontFamily: 'inherit',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <ShieldCheck size={18} color="var(--primary-brand)" />
-          <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>
-            Data Privacy &amp; Local Storage
-          </span>
-        </div>
-        <button
-          onClick={() => setVisible(false)}
-          aria-label="Dismiss banner"
-          style={{
-            background: 'transparent',
-            border: 'none',
-            color: 'var(--text-muted)',
-            cursor: 'pointer',
-            padding: 2,
-            display: 'flex',
-            alignItems: 'center',
-          }}
-        >
-          <X size={16} />
-        </button>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: '1 1 320px', minWidth: 0 }}>
+        <ShieldCheck size={18} color="var(--primary-brand)" style={{ flexShrink: 0 }} aria-hidden="true" />
+        <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+          <strong style={{ color: 'var(--text-primary)' }}>Data Privacy:</strong> OppTrack uses browser storage solely for session authentication and preferences.{' '}
+          <Link to="/privacy" style={{ color: 'var(--primary-brand)', textDecoration: 'none', fontWeight: 600 }}>Privacy Policy</Link>
+          {' · '}
+          <Link to="/cookies" style={{ color: 'var(--primary-brand)', textDecoration: 'none', fontWeight: 600 }}>Cookie Policy</Link>
+        </p>
       </div>
 
-      <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-        OppTrack uses browser storage solely for session authentication and personal placement preferences. We do not use advertising cookies or sell student data. AI extraction only drafts fields for your explicit review.
-      </p>
-
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, paddingTop: 4 }}>
-        <div style={{ display: 'flex', gap: 14, fontSize: 12 }}>
-          <Link to="/privacy" style={{ color: 'var(--primary-brand)', textDecoration: 'none', fontWeight: 500 }}>Privacy Policy</Link>
-          <Link to="/cookies" style={{ color: 'var(--primary-brand)', textDecoration: 'none', fontWeight: 500 }}>Cookie Policy</Link>
-        </div>
-
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <button
+          type="button"
           onClick={handleAccept}
-          style={{
-            background: 'var(--primary-brand)',
-            color: '#FFFFFF',
-            border: 'none',
-            borderRadius: 'var(--radius-pill)',
-            padding: '7px 18px',
-            fontSize: 12.5,
-            fontWeight: 600,
-            cursor: 'pointer',
-            boxShadow: 'var(--shadow-plum)',
-            transition: 'opacity 0.15s ease'
-          }}
+          className="btn btn-primary btn-sm"
         >
           Got it
+        </button>
+        <button
+          type="button"
+          onClick={() => setVisible(false)}
+          aria-label="Dismiss banner"
+          className="btn btn-ghost btn-sm"
+        >
+          <X size={16} aria-hidden="true" />
         </button>
       </div>
     </aside>

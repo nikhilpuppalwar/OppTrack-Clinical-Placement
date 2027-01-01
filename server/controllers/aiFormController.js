@@ -8,6 +8,7 @@ const User = require('../models/User');
 const Profile = require('../models/Profile');
 const Document = require('../models/Document');
 const vectorService = require('../services/vector.service');
+const formFieldPolicy = require('../services/formFieldPolicy.service');
 const cryptoUtil = require('../utils/crypto.util');
 
 function safeDecrypt(value) {
@@ -80,34 +81,46 @@ async function callLLM(prompt, userSettings) {
     'You are an expert AI form-filling assistant. Understand form questions, map them to candidate database values or generate concise accurate answers, and return valid JSON only.';
 
   if (provider === 'gemini') {
-    const selectedModel = model || 'gemini-2.0-flash';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent?key=${apiKey}`;
+    const fallbackModels = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+    const modelsToTry = [model, ...fallbackModels.filter((m) => m !== model)].filter(Boolean);
+    let lastErr = null;
 
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [{ text: systemMessage + '\n\n' + prompt }],
+    for (const selectedModel of modelsToTry) {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent?key=${apiKey}`;
+
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [{ text: systemMessage + '\n\n' + prompt }],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: 'application/json',
           },
-        ],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: 'application/json',
-        },
-      }),
-    });
+        }),
+      });
 
-    const data = await response.json();
-    if (data.error) {
-      const err = new Error(`Google Gemini Error: ${data.error.message || JSON.stringify(data.error)}`);
-      if (response.status === 429) err.isRateLimit = true;
-      throw err;
+      const data = await response.json();
+      if (data.error) {
+        const msg = data.error.message || JSON.stringify(data.error);
+        if (msg.includes('not found') || msg.includes('not supported') || msg.includes('does not exist')) {
+          lastErr = new Error(msg);
+          continue;
+        }
+        const err = new Error(`Google Gemini Error: ${msg}`);
+        if (response.status === 429) err.isRateLimit = true;
+        throw err;
+      }
+
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      return cleanAndParseJSON(text);
     }
 
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    return cleanAndParseJSON(text);
+    throw new Error(`Google Gemini Error: ${lastErr ? lastErr.message : 'All model attempts failed.'}`);
   }
 
   let baseUrl = 'https://api.groq.com/openai/v1/chat/completions';
@@ -309,9 +322,11 @@ const autofillForm = async (req, res) => {
       stream: profile.stream,
       branch: profile.branch,
       passingYear: profile.passingYear,
+      educationTrack: profile.educationTrack || 'regular_12th',
       cgpa: profile.cgpa,
       tenthPercent: profile.tenthPercent,
       twelfthPercent: profile.twelfthPercent,
+      diplomaPercent: profile.diplomaPercent,
       resumeLink: profile.resumeLink,
       leetcodeLink: profile.leetcodeLink,
       codechefLink: profile.codechefLink,
@@ -350,7 +365,8 @@ INSTRUCTIONS & QUESTION FORMAT RULES:
    - TIME: Return in "HH:MM" format (e.g. "10:00").
 3. CONFIDENCE SCORE: Output a score between 0.00 and 1.00 representing confidence in the accuracy of the answer.
 4. MISSING DATA RULE: If no relevant data is present in the database profile for this question, or if you are uncertain, return "value": "", "matchedField": null, and "confidenceScore": 0.00. NEVER invent false candidate data (like fake phone numbers, fake emails, or fake PRN).
-5. SENSITIVE GATE: Set "sensitive": true if the field is Aadhar, PAN, or marked sensitive in profile.
+5. EDUCATION TRACK RULE: If educationTrack is "diploma_dse", the student completed a Diploma instead of 12th/HSC. For questions asking ONLY for 12th/HSC marks or board, return "value": "N/A", "matchedField": "educationTrack", "confidenceScore": 0.90. For questions asking "12th / Diploma %", use diplomaPercent (or twelfthPercent if diplomaPercent is empty).
+6. SENSITIVE GATE: Set "sensitive": true if the field is Aadhar, PAN, or marked sensitive in profile.
 
 Return ONLY a JSON object with this exact structure:
 {
@@ -637,9 +653,27 @@ INSTRUCTIONS:
       result = { detectedNewData: fallbackNewData };
     }
 
+    const policyByLabel = new Map();
+    formFields.forEach((f) => {
+      if (f?.label) {
+        policyByLabel.set(f.label.trim().toLowerCase(), formFieldPolicy.checkFieldApplicability(f, profile));
+      }
+    });
+
+    const enriched = (result.detectedNewData || []).map((item) => {
+      const policy = policyByLabel.get(String(item.label || '').trim().toLowerCase()) ||
+        formFieldPolicy.checkFieldApplicability(item, profile);
+      return {
+        ...item,
+        required: policy.mandatory,
+        applicable: policy.applicable,
+        applicabilityReason: policy.applicabilityReason,
+      };
+    });
+
     res.json({
       ok: true,
-      detectedNewData: result.detectedNewData || [],
+      detectedNewData: enriched,
     });
   } catch (err) {
     console.error('Analyze New Data Error:', err);
@@ -651,10 +685,64 @@ INSTRUCTIONS:
 const syncNewData = async (req, res) => {
   try {
     const userId = req.user._id;
-    const { fieldsToSave = [], formUrl = '', formTitle = '' } = req.body;
+    const { fieldsToSave = [], formUrl = '', formTitle = '', directSave = true } = req.body;
 
     if (!fieldsToSave.length) {
       return res.json({ ok: true, message: 'No fields provided.' });
+    }
+
+    if (directSave) {
+      const [profile, documents] = await Promise.all([
+        Profile.findOne({ userId }),
+        Document.find({ userId }),
+      ]);
+      if (!profile) {
+        return res.status(404).json({ ok: false, message: 'Profile not found.' });
+      }
+
+      if (!Array.isArray(profile.fields)) profile.fields = [];
+      let savedCount = 0;
+
+      for (const item of fieldsToSave) {
+        const label = String(item.label || '').trim();
+        if (!label) continue;
+        const val = item.notApplicable ? 'N/A' : String(item.value ?? '').trim();
+        if (!val) continue;
+
+        const normLabel = label.toLowerCase();
+        const existingIdx = profile.fields.findIndex(
+          (f) => (f.id && item.id && f.id === item.id) || String(f.label || '').trim().toLowerCase() === normLabel
+        );
+
+        if (existingIdx >= 0) {
+          profile.fields[existingIdx].value = val;
+          profile.fields[existingIdx].hidden = false;
+        } else {
+          profile.fields.push({
+            id: item.id || `vault_${Date.now()}_${savedCount}`,
+            section: item.section || 'dynamic',
+            label,
+            value: val,
+            fieldType: item.fieldType || 'short_text',
+            hidden: false,
+          });
+        }
+        savedCount++;
+      }
+
+      profile.markModified('fields');
+      await profile.save();
+
+      // Immediately rebuild/refresh Vector DB index with the newly added Profile Vault data
+      const vectorIndex = vectorService.buildVectorIndex(profile, documents);
+
+      return res.json({
+        ok: true,
+        directSaved: true,
+        savedCount,
+        vectorCount: vectorIndex.length,
+        message: `Saved ${savedCount} field(s) to Profile Vault and updated Vector DB (${vectorIndex.length} indexed items).`,
+      });
     }
 
     const { stageExtensionData } = require('./extensionSyncController');

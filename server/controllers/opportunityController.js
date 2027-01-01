@@ -212,7 +212,9 @@ const extractFromEmail = async (req, res) => {
   const { rawText } = req.body;
   if (!rawText) return res.status(400).json({ message: 'rawText is required.' });
 
-  if (!req.user?.settings?.llmApiKey) {
+  const s = req.user?.settings || {};
+  const isLocal = s.llmProvider === 'ollama' || String(s.llmBaseUrl || '').includes('localhost') || String(s.llmBaseUrl || '').includes('127.0.0.1');
+  if (!isLocal && !s.llmApiKey) {
     return res.status(400).json({
       isKeyMissing: true,
       keyType: 'AI',
@@ -243,7 +245,9 @@ const aiUpdateOpportunity = async (req, res) => {
   const { rawText } = req.body;
   if (!rawText) return res.status(400).json({ message: 'rawText is required.' });
 
-  if (!req.user?.settings?.llmApiKey) {
+  const s = req.user?.settings || {};
+  const isLocal = s.llmProvider === 'ollama' || String(s.llmBaseUrl || '').includes('localhost') || String(s.llmBaseUrl || '').includes('127.0.0.1');
+  if (!isLocal && !s.llmApiKey) {
     return res.status(400).json({
       isKeyMissing: true,
       keyType: 'AI',
@@ -387,6 +391,34 @@ const getDashboardStats = async (req, res) => {
   }
 };
 
+// @POST /api/opportunities/:id/form-submission
+const saveFormSubmission = async (req, res) => {
+  try {
+    const opp = await Opportunity.findOne({ _id: req.params.id, userId: req.user._id });
+    if (!opp) return res.status(404).json({ message: 'Opportunity not found.' });
+
+    const { formUrl = '', formTitle = '', answers = [] } = req.body;
+    const cleanedAnswers = Array.isArray(answers)
+      ? answers
+          .filter((a) => a && a.label && a.value !== undefined && String(a.value).trim() !== '')
+          .map((a) => ({ label: String(a.label).trim(), value: String(a.value).trim() }))
+      : [];
+
+    if (!Array.isArray(opp.formSubmissions)) opp.formSubmissions = [];
+    opp.formSubmissions.unshift({
+      formUrl: String(formUrl).trim(),
+      formTitle: String(formTitle).trim() || 'Google Form Submission',
+      submittedAt: new Date(),
+      answers: cleanedAnswers,
+    });
+
+    await opp.save();
+    res.json(opp);
+  } catch (err) {
+    res.status(500).json({ message: err.message || 'Failed to save form submission.' });
+  }
+};
+
 module.exports = {
   getOpportunities,
   createOpportunity,
@@ -398,4 +430,5 @@ module.exports = {
   aiUpdateOpportunity,
   getDashboardStats,
   matchUrl,
+  saveFormSubmission,
 };

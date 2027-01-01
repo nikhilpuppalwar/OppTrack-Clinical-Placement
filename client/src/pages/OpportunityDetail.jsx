@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams, useNavigate } from 'react-router-dom';
-import { opportunityAPI } from '../api';
+import { opportunityAPI, profileAPI } from '../api';
 import DeadlineBadge from '../components/DeadlineBadge';
 import { 
   ArrowLeft, Edit, Trash2, ExternalLink, Plus, X, Sparkles, Wand2, CalendarDays, 
@@ -32,11 +32,11 @@ const STAGE_LABELS = {
 };
 
 const inpStyle = { 
-  background: 'var(--surface)', 
-  border: '1px solid var(--border)', 
-  color: 'var(--text-primary)', 
+  background: 'var(--input-bg)', 
+  border: '1px solid var(--input-border)', 
+  color: 'var(--input-text)', 
   padding: '9px 12px', 
-  borderRadius: 8, 
+  borderRadius: 'var(--radius-sm)', 
   fontSize: 13, 
   outline: 'none', 
   width: '100%', 
@@ -45,17 +45,129 @@ const inpStyle = {
 };
 
 const labelStyle = { 
-  fontSize: 11.5, 
+  fontSize: 12, 
   color: 'var(--text-secondary)', 
   marginBottom: 5, 
   fontWeight: 600, 
   display: 'block' 
 };
 
+function formatCompensation(rawPay) {
+  if (!rawPay) return null;
+  const str = String(rawPay).trim();
+  if (!str) return null;
+  const lower = str.toLowerCase();
+
+  if (lower.includes('month') || lower.includes('/mo') || /\bpm\b/.test(lower)) {
+    const kMatch = str.match(/([\d.]+)\s*k\b/i);
+    if (kMatch) return `₹${Math.round(Number(kMatch[1]) * 1000).toLocaleString('en-IN')} / mo`;
+    const numMatch = str.replace(/,/g, '').match(/(\d+(?:\.\d+)?)/);
+    if (numMatch) return `₹${Number(numMatch[1]).toLocaleString('en-IN')} / mo`;
+    return str;
+  }
+
+  if (lower.includes('lpa')) {
+    const cleaned = str.replace(/^(inr|rs\.?|₹)\s*/i, '').replace(/\s*-\s*/g, '–').replace(/\s+lpa/i, ' LPA');
+    return `₹${cleaned}`;
+  }
+
+  const annualMatch = str.replace(/,/g, '').match(/(?:inr|rs\.?|₹)?\s*(\d{5,9})/i);
+  if (annualMatch) {
+    const amount = Number(annualMatch[1]);
+    if (amount >= 100000) return `₹${Number((amount / 100000).toFixed(2))} LPA`;
+    return `₹${amount.toLocaleString('en-IN')}`;
+  }
+
+  return str;
+}
+
+function getSmartLinkLabel(link, company = '', idx = 0) {
+  const label = String(link?.label || '').trim();
+  const isGeneric = !label || /^(link|url|registration link|application link|portal link|apply|click here|link\s*\d+|registration link\s*\d+)$/i.test(label);
+  if (!isGeneric) return label;
+
+  const urlStr = String(link?.url || '');
+  const lower = urlStr.toLowerCase();
+  if (lower.includes('forms.gle') || lower.includes('docs.google.com/forms')) return 'Google Form Registration';
+  if (lower.includes('docs.google.com/document') || lower.includes('drive.google.com') || lower.endsWith('.pdf')) return 'Job Description / Brochure';
+  if (lower.includes('joinsuperset.com') || lower.includes('superset')) return 'Superset Registration Portal';
+  if (lower.includes('calyxpod') || lower.includes('pod.ai')) return 'Campus Placement Portal';
+  if (lower.includes('unstop.com')) return 'Unstop Registration Link';
+  if (lower.includes('hackerrank.com') || lower.includes('hackerearth.com') || lower.includes('codility.com') || lower.includes('mettl.com') || lower.includes('amcat')) {
+    return 'Online Assessment (OA) Link';
+  }
+  if (lower.includes('meet.google.com') || lower.includes('zoom.us') || lower.includes('teams.microsoft.com')) return 'Interview / Meeting Link';
+  if (lower.includes('linkedin.com')) return 'LinkedIn Job Posting';
+  if (lower.includes('tpo') || lower.includes('pccoe')) return 'College / TPO Registration Portal';
+
+  try {
+    const host = new URL(urlStr).hostname.replace(/^www\./, '');
+    return company ? `${company} Portal (${host})` : `Application Portal (${host})`;
+  } catch {
+    return label || `Application Link ${idx + 1}`;
+  }
+}
+
+const SKILL_DICTIONARY = [
+  'Java', 'Python', 'C++', 'C', 'JavaScript', 'TypeScript', 'React', 'Node.js', 'Express',
+  'Next.js', 'Angular', 'Vue', 'Spring Boot', 'Django', 'Flask', 'FastAPI',
+  'SQL', 'MySQL', 'PostgreSQL', 'MongoDB', 'Redis', 'Docker', 'Kubernetes',
+  'AWS', 'Azure', 'GCP', 'Git', 'Linux', 'REST API', 'GraphQL', 'DSA',
+  'Machine Learning', 'Deep Learning', 'NLP', 'TensorFlow', 'PyTorch',
+  'Pandas', 'NumPy', 'Power BI', 'Tableau', 'Excel', 'HTML', 'CSS', 'Tailwind',
+  'System Design', 'OOP', 'DBMS', 'OS', 'Computer Networks',
+];
+
+function computeSkillMatch(opp, profile) {
+  if (!opp || !profile) return { detected: [], matched: [], missing: [], score: null };
+  const jdText = [
+    opp.role,
+    opp.notes,
+    opp.shortlistInfo,
+    opp.eligibility?.rawText,
+    opp.source?.rawEmailText,
+    ...(opp.customFields || []).map((f) => `${f.label} ${f.value}`),
+  ].filter(Boolean).join(' ');
+
+  const detected = SKILL_DICTIONARY.filter((skill) => {
+    const escaped = skill.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?:^|[^a-zA-Z0-9])${escaped}(?:$|[^a-zA-Z0-9])`, 'i').test(jdText);
+  });
+
+  if (detected.length === 0) return { detected: [], matched: [], missing: [], score: null };
+
+  const profileText = [
+    profile.technicalSkills,
+    profile.programmingLanguages,
+    profile.frameworks,
+    profile.tools,
+    profile.technicalCertifications,
+    profile.projectTitle,
+    profile.projectDetails,
+    profile.previousInternships,
+    profile.technicalAchievements,
+    ...(profile.fields || []).filter((f) => !f.hidden).map((f) => f.value),
+  ].filter(Boolean).join(' ').toLowerCase();
+
+  const matched = [];
+  const missing = [];
+  detected.forEach((skill) => {
+    if (profileText.includes(skill.toLowerCase())) {
+      matched.push(skill);
+    } else {
+      missing.push(skill);
+    }
+  });
+
+  const score = Math.round((matched.length / detected.length) * 100);
+  return { detected, matched, missing, score };
+}
+
 export default function OpportunityDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [opp, setOpp] = useState(null);
+  const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [editForm, setEditForm] = useState({});
@@ -72,12 +184,18 @@ export default function OpportunityDetail() {
   const [keyModal, setKeyModal] = useState({ isOpen: false, keyType: 'AI', message: '' });
 
   useEffect(() => {
-    opportunityAPI.get(id)
-      .then(o => { 
-        setOpp(o.data); 
-        setEditForm(o.data); 
+    Promise.allSettled([opportunityAPI.get(id), profileAPI.get()])
+      .then(([oppRes, profRes]) => {
+        if (oppRes.status === 'fulfilled') {
+          setOpp(oppRes.value.data);
+          setEditForm(oppRes.value.data);
+        } else {
+          toast.error('Failed to load opportunity');
+        }
+        if (profRes.status === 'fulfilled') {
+          setProfile(profRes.value.data);
+        }
       })
-      .catch(() => toast.error('Failed to load opportunity'))
       .finally(() => setLoading(false));
   }, [id]);
 
@@ -241,184 +359,114 @@ export default function OpportunityDetail() {
   const currentStageIndex = PIPELINE_STAGES.findIndex(s => s.key === opp.status);
   const isRejected = opp.status === 'rejected';
 
-  const payDisplay = opp.ctc || (opp.stipend ? `${opp.stipend}${opp.ppo ? ` (PPO: ${opp.ppo})` : ''}` : null);
+  const rawPay = opp.ctc || (opp.stipend ? `${opp.stipend}${opp.ppo ? ` (PPO: ${opp.ppo})` : ''}` : null);
+  const payDisplay = formatCompensation(rawPay);
   const eligStatus = opp.eligibilityCheckResult?.status || 'needs_review';
+
+  const skillMatch = computeSkillMatch(opp, profile);
 
   return (
     <div style={{ maxWidth: 1040, margin: '0 auto', paddingBottom: 80 }}>
 
       {/* ── TOP ACTION BAR & NAVIGATION ── */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
         <button 
+          type="button"
           onClick={() => navigate('/opportunities')} 
-          style={{ 
-            background: 'var(--surface)', 
-            border: '1px solid var(--border)', 
-            color: 'var(--text-primary)', 
-            padding: '7px 14px', 
-            borderRadius: 8, 
-            cursor: 'pointer', 
-            display: 'inline-flex', 
-            alignItems: 'center', 
-            gap: 7, 
-            fontSize: 13, 
-            fontWeight: 600,
-            boxShadow: '0 1px 2px rgba(0, 0, 0, 0.04)',
-            transition: 'all 0.15s ease'
-          }}
+          className="btn btn-ghost btn-sm"
         >
-          <ArrowLeft size={15} /> Back to Opportunities
+          <ArrowLeft size={15} aria-hidden="true" /> Back to Opportunities
         </button>
 
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <button 
+            type="button"
             onClick={() => setShowAiModal(true)} 
-            style={{ 
-              background: 'rgba(24, 183, 160, 0.12)', 
-              color: 'var(--primary-brand)', 
-              border: '1px solid rgba(24, 183, 160, 0.3)', 
-              padding: '8px 15px', 
-              borderRadius: 8, 
-              fontSize: 12.5, 
-              fontWeight: 700, 
-              cursor: 'pointer', 
-              display: 'flex', 
-              alignItems: 'center', 
-              gap: 6,
-              boxShadow: '0 1px 3px rgba(24, 183, 160, 0.1)'
-            }}
+            className="btn btn-secondary btn-sm"
           >
-            <Sparkles size={14} /> Merge Follow-up (AI)
+            <Sparkles size={14} color="var(--primary-brand)" aria-hidden="true" /> Merge Follow-up (AI)
           </button>
 
           {editing ? (
             <>
               <button 
+                type="button"
                 onClick={handleSave} 
                 disabled={saving} 
-                style={{ 
-                  background: 'var(--primary-brand)', 
-                  color: '#FFFFFF', 
-                  border: 'none', 
-                  padding: '8px 18px', 
-                  borderRadius: 8, 
-                  fontSize: 12.5, 
-                  fontWeight: 700, 
-                  cursor: 'pointer', 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  gap: 6,
-                  boxShadow: '0 2px 8px var(--primary-brand-glow)'
-                }}
+                className="btn btn-primary btn-sm"
               >
-                <Save size={14} /> {saving ? 'Saving…' : 'Save Changes'}
+                <Save size={14} aria-hidden="true" /> {saving ? 'Saving…' : 'Save Changes'}
               </button>
               <button 
+                type="button"
                 onClick={() => { setEditing(false); setEditForm(opp); }} 
-                style={{ 
-                  background: 'var(--card-subtle)', 
-                  border: '1px solid var(--border)', 
-                  color: 'var(--text-secondary)', 
-                  padding: '8px 14px', 
-                  borderRadius: 8, 
-                  fontSize: 12.5, 
-                  fontWeight: 600, 
-                  cursor: 'pointer' 
-                }}
+                className="btn btn-secondary btn-sm"
               >
                 Cancel
               </button>
             </>
           ) : (
             <button 
+              type="button"
               onClick={() => setEditing(true)} 
-              style={{ 
-                background: 'var(--surface)', 
-                border: '1px solid var(--border)', 
-                color: 'var(--text-primary)', 
-                padding: '8px 16px', 
-                borderRadius: 8, 
-                fontSize: 12.5, 
-                fontWeight: 600, 
-                cursor: 'pointer', 
-                display: 'flex', 
-                alignItems: 'center', 
-                gap: 6, 
-                boxShadow: '0 1px 2px rgba(0, 0, 0, 0.04)' 
-              }}
+              className="btn btn-secondary btn-sm"
             >
-              <Edit size={14} /> Edit Opportunity
+              <Edit size={14} aria-hidden="true" /> Edit Opportunity
             </button>
           )}
 
           <button 
+            type="button"
             onClick={handleDelete} 
             title="Delete Opportunity"
-            style={{ 
-              background: 'rgba(220, 53, 69, 0.1)', 
-              border: '1px solid rgba(220, 53, 69, 0.25)', 
-              color: 'var(--danger, #DC3545)', 
-              padding: '8px 12px', 
-              borderRadius: 8, 
-              cursor: 'pointer', 
-              display: 'flex',
-              alignItems: 'center'
-            }}
+            aria-label="Delete Opportunity"
+            className="btn btn-danger btn-sm"
           >
-            <Trash2 size={15} />
+            <Trash2 size={14} aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      {/* ── HERO BANNER CARD ── */}
+      {/* ── HERO HEADER CARD ── */}
       <div style={{
         background: 'var(--surface)',
         border: '1px solid var(--border)',
-        borderRadius: 16,
-        padding: '24px 28px',
-        marginBottom: 24,
-        boxShadow: '0 2px 10px rgba(0, 0, 0, 0.03)',
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'flex-start',
-        flexWrap: 'wrap',
-        gap: 20
+        borderRadius: 'var(--radius-squircle)',
+        padding: '22px 24px',
+        marginBottom: 16,
+        boxShadow: 'var(--shadow-sm)',
       }}>
-        <div style={{ display: 'flex', gap: 18, alignItems: 'flex-start' }}>
-          {/* Company Avatar Badge */}
+        <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{
-            width: 58,
-            height: 58,
-            borderRadius: 14,
-            background: 'linear-gradient(135deg, rgba(24, 183, 160, 0.2) 0%, rgba(59, 130, 246, 0.15) 100%)',
-            border: '1px solid rgba(24, 183, 160, 0.35)',
+            width: 52,
+            height: 52,
+            borderRadius: 'var(--radius-sm)',
+            background: 'var(--primary-brand-light)',
+            border: '1px solid var(--border)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            fontSize: 20,
+            fontSize: 18,
             fontFamily: 'JetBrains Mono, monospace',
-            fontWeight: 800,
+            fontWeight: 700,
             color: 'var(--primary-brand)',
             flexShrink: 0,
-            boxShadow: '0 4px 12px rgba(24, 183, 160, 0.12)'
           }}>
             {getCompanyInitials(opp.company)}
           </div>
 
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
-              <h1 style={{ fontSize: 26, fontWeight: 800, color: 'var(--text-primary)', margin: 0, letterSpacing: '-0.02em' }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+              <h1 style={{ fontSize: '1.45rem', fontWeight: 700, color: 'var(--text-primary)', margin: 0, letterSpacing: '-0.02em' }}>
                 {opp.company}
               </h1>
 
-              {/* Employment Type Badge */}
               <span style={{
-                fontSize: 11.5,
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.04em',
-                padding: '3px 9px',
-                borderRadius: 6,
+                fontSize: 12,
+                fontWeight: 600,
+                textTransform: 'capitalize',
+                padding: '2px 8px',
+                borderRadius: 'var(--radius-xs)',
                 background: 'var(--card-subtle)',
                 color: 'var(--text-secondary)',
                 border: '1px solid var(--border)'
@@ -426,189 +474,208 @@ export default function OpportunityDetail() {
                 {(opp.employmentType || 'placement').replace('-', ' ')}
               </span>
 
-              {/* Gmail Sync Indicator */}
               {opp.source?.extractedViaAI && (
                 <span style={{
-                  fontSize: 11.5,
-                  fontWeight: 700,
-                  padding: '3px 9px',
-                  borderRadius: 6,
-                  background: 'rgba(24, 183, 160, 0.15)',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  padding: '2px 8px',
+                  borderRadius: 'var(--radius-xs)',
+                  background: 'var(--card-subtle)',
                   color: 'var(--primary-brand)',
-                  border: '1px solid rgba(24, 183, 160, 0.3)',
+                  border: '1px solid var(--border)',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: 4
                 }}>
-                  <Sparkles size={11} /> Gmail Synced
+                  <Sparkles size={11} aria-hidden="true" /> Gmail Synced
                 </span>
               )}
-
-              {/* Status Badge */}
-              <span style={{
-                fontSize: 11.5,
-                fontWeight: 800,
-                padding: '3px 10px',
-                borderRadius: 20,
-                background: isRejected 
-                  ? 'rgba(220, 53, 69, 0.15)' 
-                  : opp.status === 'offer' 
-                  ? 'rgba(16, 185, 129, 0.15)' 
-                  : 'rgba(24, 183, 160, 0.15)',
-                color: isRejected 
-                  ? 'var(--danger, #DC3545)' 
-                  : opp.status === 'offer' 
-                  ? '#10B981' 
-                  : 'var(--primary-brand)',
-                border: `1px solid ${isRejected ? 'rgba(220, 53, 69, 0.3)' : opp.status === 'offer' ? 'rgba(16, 185, 129, 0.3)' : 'rgba(24, 183, 160, 0.3)'}`
-              }}>
-                {STAGE_LABELS[opp.status] || opp.status?.toUpperCase()}
-              </span>
             </div>
 
-            {/* Role & Location Meta */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', color: 'var(--text-secondary)', fontSize: 13.5 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap', color: 'var(--text-secondary)', fontSize: 13 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                <Briefcase size={14} color="var(--primary-brand)" />
+                <Briefcase size={14} color="var(--text-muted)" aria-hidden="true" />
                 <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{opp.role}</span>
               </div>
               {opp.location && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <MapPin size={14} color="var(--text-muted)" />
+                  <MapPin size={14} color="var(--text-muted)" aria-hidden="true" />
                   <span>{opp.location}</span>
                 </div>
               )}
               {opp.applicationNo && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <Hash size={14} color="var(--text-muted)" />
+                  <Hash size={14} color="var(--text-muted)" aria-hidden="true" />
                   <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: 12.5 }}>App ID: {opp.applicationNo}</span>
                 </div>
               )}
             </div>
           </div>
         </div>
+      </div>
 
-        {/* Quick Deadline Indicator in Hero */}
-        {opp.deadline && (
-          <div style={{ background: 'var(--card-subtle)', padding: '10px 16px', borderRadius: 10, border: '1px solid var(--border)', textAlign: 'right' }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 4 }}>
-              Application Deadline
-            </div>
-            <DeadlineBadge deadline={opp.deadline} />
+      {/* ── UNIFIED 4-COLUMN KEY SUMMARY STRIP ── */}
+      <div style={{
+        background: 'var(--surface)',
+        border: '1px solid var(--border)',
+        borderRadius: 'var(--radius-squircle)',
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+        marginBottom: 16,
+        boxShadow: 'var(--shadow-sm)',
+        overflow: 'hidden',
+      }}>
+        <div style={{ padding: '16px 20px', borderRight: '1px solid var(--border)' }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+            Compensation
           </div>
-        )}
+          <div style={{ fontSize: 16, fontWeight: 700, color: payDisplay ? 'var(--text-primary)' : 'var(--text-muted)', fontFamily: 'JetBrains Mono, monospace' }}>
+            {payDisplay || 'Not specified'}
+          </div>
+          {opp.ppo && opp.stipend && (
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 3 }}>
+              PPO: {formatCompensation(opp.ppo) || opp.ppo}
+            </div>
+          )}
+        </div>
+
+        <div style={{ padding: '16px 20px', borderRight: '1px solid var(--border)' }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+            Application Deadline
+          </div>
+          <div style={{ fontSize: 13.5, fontWeight: 600, color: opp.deadline ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+            {formatDate(opp.deadline) || 'No deadline set'}
+          </div>
+          {opp.deadline && (
+            <div style={{ marginTop: 4 }}>
+              <DeadlineBadge deadline={opp.deadline} />
+            </div>
+          )}
+        </div>
+
+        <div style={{ padding: '16px 20px', borderRight: '1px solid var(--border)' }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+            OA / Test Date
+          </div>
+          <div style={{ fontSize: 13.5, fontWeight: 600, color: opp.testDate ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+            {formatDate(opp.testDate) || 'Not scheduled yet'}
+          </div>
+        </div>
+
+        <div style={{ padding: '16px 20px' }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>
+            Profile Match
+          </div>
+          <div style={{
+            fontSize: 14,
+            fontWeight: 700,
+            color: eligStatus === 'eligible' ? 'var(--success)' : eligStatus === 'not_eligible' ? 'var(--danger)' : 'var(--warning)',
+          }}>
+            {eligStatus === 'eligible' ? 'Eligible Candidate' : eligStatus === 'not_eligible' ? 'Not Eligible' : 'Criteria Review Needed'}
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+            {opp.eligibility?.minCGPA != null ? `Min CGPA: ${opp.eligibility.minCGPA}` : 'No CGPA cut-off specified'}
+          </div>
+        </div>
       </div>
 
       {/* ── INTERACTIVE HORIZONTAL PIPELINE STEPPER ── */}
       <div style={{
         background: 'var(--surface)',
         border: '1px solid var(--border)',
-        borderRadius: 16,
-        padding: '20px 24px',
-        marginBottom: 24,
-        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.02)'
+        borderRadius: 'var(--radius-squircle)',
+        padding: '18px 22px',
+        marginBottom: 16,
+        boxShadow: 'var(--shadow-sm)'
       }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 10 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 13.5, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-secondary)' }}>
+            <h3 style={{ margin: 0, fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>
               Application Pipeline Stage
             </h3>
-            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              Click any stage below to update your status instantly
+            <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              Select a stage below to update your status
             </span>
           </div>
 
-          {/* Rejected Toggle Pill */}
           <button
+            type="button"
             onClick={() => handleStatusClick(isRejected ? 'not_applied' : 'rejected')}
-            style={{
-              background: isRejected ? 'rgba(220, 53, 69, 0.15)' : 'transparent',
-              border: `1px solid ${isRejected ? 'rgba(220, 53, 69, 0.4)' : 'var(--border)'}`,
-              color: isRejected ? 'var(--danger, #DC3545)' : 'var(--text-secondary)',
-              padding: '5px 12px',
-              borderRadius: 20,
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              transition: 'all 0.15s ease'
-            }}
+            className={`btn btn-sm ${isRejected ? 'btn-danger' : 'btn-secondary'}`}
           >
-            <span style={{ fontSize: 13 }}>{isRejected ? '✕' : '•'}</span>
-            <span>{isRejected ? 'Application Rejected' : 'Mark as Rejected'}</span>
+            {isRejected ? 'Application Rejected' : 'Mark as Rejected'}
           </button>
         </div>
 
         {/* Connected Horizontal Stepper */}
-        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${PIPELINE_STAGES.length}, 1fr)`, gap: 8, position: 'relative' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(110px, 1fr))`, gap: 8 }}>
           {PIPELINE_STAGES.map((stage, idx) => {
             const isCurrent = opp.status === stage.key;
             const isPassed = !isRejected && currentStageIndex >= 0 && currentStageIndex > idx;
-            const isPending = !isCurrent && !isPassed;
 
-            return (
+            const skillMatch = computeSkillMatch(opp, profile);
+
+  return (
               <button
                 key={stage.key}
+                type="button"
                 onClick={() => handleStatusClick(stage.key)}
                 style={{
-                  background: isCurrent 
-                    ? 'var(--primary-brand-light)' 
-                    : isPassed 
-                    ? 'rgba(24, 183, 160, 0.06)' 
+                  background: isCurrent
+                    ? 'var(--primary-brand-light)'
+                    : isPassed
+                    ? 'rgba(24, 183, 160, 0.06)'
                     : 'var(--card-subtle)',
-                  border: isCurrent 
-                    ? '1.5px solid var(--primary-brand)' 
-                    : isPassed 
-                    ? '1px solid rgba(24, 183, 160, 0.25)' 
+                  border: isCurrent
+                    ? '1.5px solid var(--primary-brand)'
+                    : isPassed
+                    ? '1px solid rgba(24, 183, 160, 0.25)'
                     : '1px solid var(--border)',
-                  borderRadius: 10,
-                  padding: '12px 10px',
+                  borderRadius: 'var(--radius-sm)',
+                  padding: '10px 8px',
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
                   gap: 6,
                   cursor: 'pointer',
                   textAlign: 'center',
-                  transition: 'all 0.15s ease',
-                  boxShadow: isCurrent ? '0 2px 8px var(--primary-brand-glow)' : 'none'
+                  transition: 'var(--transition)',
                 }}
               >
                 <div style={{
-                  width: 24,
-                  height: 24,
-                  borderRadius: '50%',
-                  background: isCurrent 
-                    ? 'var(--primary-brand)' 
-                    : isPassed 
-                    ? 'rgba(24, 183, 160, 0.2)' 
+                  width: 22,
+                  height: 22,
+                  borderRadius: 'var(--radius-pill)',
+                  background: isCurrent
+                    ? 'var(--primary-brand)'
+                    : isPassed
+                    ? 'rgba(24, 183, 160, 0.2)'
                     : 'var(--surface)',
-                  border: isCurrent 
-                    ? 'none' 
-                    : isPassed 
-                    ? '1px solid var(--primary-brand)' 
+                  border: isCurrent
+                    ? 'none'
+                    : isPassed
+                    ? '1px solid var(--primary-brand)'
                     : '1px solid var(--border)',
-                  color: isCurrent 
-                    ? '#FFFFFF' 
-                    : isPassed 
-                    ? 'var(--primary-brand)' 
+                  color: isCurrent
+                    ? '#FFFFFF'
+                    : isPassed
+                    ? 'var(--primary-brand)'
                     : 'var(--text-muted)',
                   fontSize: 11,
-                  fontWeight: 800,
+                  fontWeight: 700,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center'
                 }}>
-                  {isPassed ? <Check size={13} /> : stage.order}
+                  {isPassed ? <Check size={12} aria-hidden="true" /> : stage.order}
                 </div>
                 <span style={{
                   fontSize: 12,
-                  fontWeight: isCurrent ? 800 : isPassed ? 700 : 500,
-                  color: isCurrent 
-                    ? 'var(--primary-brand-text)' 
-                    : isPassed 
-                    ? 'var(--text-primary)' 
+                  fontWeight: isCurrent ? 700 : isPassed ? 600 : 500,
+                  color: isCurrent
+                    ? 'var(--primary-brand-text)'
+                    : isPassed
+                    ? 'var(--text-primary)'
                     : 'var(--text-secondary)',
                   lineHeight: 1.2
                 }}>
@@ -617,138 +684,6 @@ export default function OpportunityDetail() {
               </button>
             );
           })}
-        </div>
-      </div>
-
-      {/* ── 4-CARD KEY HIGHLIGHT METRICS GRID ── */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-        gap: 16,
-        marginBottom: 24
-      }}>
-        {/* Metric 1: Compensation */}
-        <div style={{
-          background: 'var(--surface)',
-          border: '1px solid var(--border)',
-          borderRadius: 12,
-          padding: '16px 18px',
-          boxShadow: '0 1px 3px rgba(0, 0, 0, 0.03)'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-            <div style={{ width: 28, height: 28, borderRadius: 6, background: 'rgba(22, 163, 74, 0.12)', color: '#16A34A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <DollarSign size={16} />
-            </div>
-            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Compensation
-            </span>
-          </div>
-          <div style={{ fontSize: 18, fontWeight: 800, color: payDisplay ? '#16A34A' : 'var(--text-muted)', fontFamily: 'JetBrains Mono, monospace' }}>
-            {payDisplay || 'Not specified'}
-          </div>
-          {opp.ppo && opp.stipend && (
-            <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-              PPO Package: <strong style={{ color: 'var(--text-primary)' }}>{opp.ppo}</strong>
-            </div>
-          )}
-        </div>
-
-        {/* Metric 2: Application Deadline */}
-        <div style={{
-          background: 'var(--surface)',
-          border: '1px solid var(--border)',
-          borderRadius: 12,
-          padding: '16px 18px',
-          boxShadow: '0 1px 3px rgba(0, 0, 0, 0.03)'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-            <div style={{ width: 28, height: 28, borderRadius: 6, background: 'rgba(24, 183, 160, 0.12)', color: 'var(--primary-brand)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Calendar size={16} />
-            </div>
-            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Application Deadline
-            </span>
-          </div>
-          <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>
-            {formatDate(opp.deadline) || <span style={{ color: 'var(--text-muted)', fontSize: 14 }}>No deadline set</span>}
-          </div>
-          {opp.deadline && (
-            <div style={{ marginTop: 6 }}>
-              <DeadlineBadge deadline={opp.deadline} />
-            </div>
-          )}
-        </div>
-
-        {/* Metric 3: OA / Test Date */}
-        <div style={{
-          background: 'var(--surface)',
-          border: '1px solid var(--border)',
-          borderRadius: 12,
-          padding: '16px 18px',
-          boxShadow: '0 1px 3px rgba(0, 0, 0, 0.03)'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-            <div style={{ width: 28, height: 28, borderRadius: 6, background: 'rgba(59, 130, 246, 0.12)', color: '#3B82F6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Clock size={16} />
-            </div>
-            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              OA / Test Date
-            </span>
-          </div>
-          <div style={{ fontSize: 14, fontWeight: 700, color: opp.testDate ? 'var(--text-primary)' : 'var(--text-muted)' }}>
-            {formatDate(opp.testDate) || 'Not scheduled yet'}
-          </div>
-          {opp.driveDate && (
-            <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-              Drive Date: <strong style={{ color: 'var(--text-primary)' }}>{formatDate(opp.driveDate)}</strong>
-            </div>
-          )}
-        </div>
-
-        {/* Metric 4: Eligibility Status */}
-        <div style={{
-          background: 'var(--surface)',
-          border: '1px solid var(--border)',
-          borderRadius: 12,
-          padding: '16px 18px',
-          boxShadow: '0 1px 3px rgba(0, 0, 0, 0.03)'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-            <div style={{ 
-              width: 28, height: 28, borderRadius: 6, 
-              background: eligStatus === 'eligible' 
-                ? 'rgba(16, 185, 129, 0.12)' 
-                : eligStatus === 'not_eligible' 
-                ? 'rgba(220, 53, 69, 0.12)' 
-                : 'rgba(245, 158, 11, 0.12)', 
-              color: eligStatus === 'eligible' 
-                ? '#10B981' 
-                : eligStatus === 'not_eligible' 
-                ? '#DC2626' 
-                : '#F59E0B', 
-              display: 'flex', alignItems: 'center', justifyContent: 'center' 
-            }}>
-              <Shield size={16} />
-            </div>
-            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Profile Match
-            </span>
-          </div>
-          <div style={{ 
-            fontSize: 15, 
-            fontWeight: 800, 
-            color: eligStatus === 'eligible' 
-              ? '#10B981' 
-              : eligStatus === 'not_eligible' 
-              ? '#DC2626' 
-              : '#F59E0B', 
-            textTransform: 'capitalize' 
-          }}>
-            {eligStatus === 'eligible' ? 'Eligible Candidate' : eligStatus === 'not_eligible' ? 'Not Eligible' : 'Criteria Review Needed'}
-          </div>
-          <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4 }}>
-            {opp.eligibility?.minCGPA != null ? `Min CGPA: ${opp.eligibility.minCGPA}` : 'No CGPA cut-off specified'}
-          </div>
         </div>
       </div>
 
@@ -1018,19 +953,162 @@ export default function OpportunityDetail() {
         </div>
       </div>
 
+      {/* ── JD SKILL MATCH & MISSING KEYWORDS ── */}
+      {skillMatch.detected.length > 0 && (
+        <div style={{
+          background: 'var(--surface)',
+          border: '1px solid var(--border)',
+          borderRadius: 'var(--radius-squircle)',
+          padding: '20px 24px',
+          marginBottom: 20,
+          boxShadow: 'var(--shadow-sm)',
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                JD Skill Match &amp; Keyword Check
+              </h3>
+              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                Compared {skillMatch.detected.length} keywords from this role against your Profile Vault
+              </span>
+            </div>
+            <span style={{
+              fontSize: 12.5,
+              fontWeight: 700,
+              padding: '4px 10px',
+              borderRadius: 'var(--radius-xs)',
+              background: skillMatch.score >= 70 ? 'var(--success-bg)' : 'var(--warning-bg)',
+              color: skillMatch.score >= 70 ? 'var(--success)' : 'var(--warning)',
+              border: '1px solid var(--border)',
+            }}>
+              {skillMatch.score}% Skill Fit
+            </span>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                Matched in Profile ({skillMatch.matched.length})
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {skillMatch.matched.length > 0 ? skillMatch.matched.map((s) => (
+                  <span key={s} style={{ fontSize: 12, fontWeight: 600, padding: '3px 8px', borderRadius: 'var(--radius-xs)', background: 'var(--success-bg)', color: 'var(--success)', border: '1px solid var(--border)' }}>
+                    {s}
+                  </span>
+                )) : (
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>No matched keywords yet</span>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+                Missing Keywords ({skillMatch.missing.length})
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {skillMatch.missing.length > 0 ? skillMatch.missing.map((s) => (
+                  <span key={s} style={{ fontSize: 12, fontWeight: 600, padding: '3px 8px', borderRadius: 'var(--radius-xs)', background: 'var(--card-subtle)', color: 'var(--text-secondary)', border: '1px solid var(--border)' }}>
+                    {s}
+                  </span>
+                )) : (
+                  <span style={{ fontSize: 12, color: 'var(--success)' }}>All detected keywords covered!</span>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── SUBMITTED FORM RESPONSES (Captured via Extension) ── */}
+      {opp.formSubmissions?.length > 0 && (
+        <div style={{
+          background: 'var(--surface)',
+          border: '1px solid var(--border)',
+          borderRadius: 'var(--radius-squircle)',
+          padding: '20px 24px',
+          marginBottom: 20,
+          boxShadow: 'var(--shadow-sm)',
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>
+                Submitted Form Responses ({opp.formSubmissions.length})
+              </h3>
+              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                Exact answers captured from your application form
+              </span>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {opp.formSubmissions.map((sub, sIdx) => (
+              <div
+                key={sub._id || sIdx}
+                style={{
+                  background: 'var(--card-subtle)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 'var(--radius-sm)',
+                  padding: '14px 16px',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10, paddingBottom: 8, borderBottom: '1px solid var(--border)' }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
+                    {sub.formTitle || 'Application Form'}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12, color: 'var(--text-secondary)' }}>
+                    {sub.submittedAt && (
+                      <span>{new Date(sub.submittedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                    )}
+                    {sub.formUrl && (
+                      <a href={sub.formUrl} target="_blank" rel="noreferrer" className="btn btn-secondary btn-sm">
+                        Open Form <ExternalLink size={11} aria-hidden="true" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+
+                {sub.answers?.length > 0 ? (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
+                    {sub.answers.map((ans, aIdx) => (
+                      <div
+                        key={aIdx}
+                        style={{
+                          background: 'var(--surface)',
+                          border: '1px solid var(--border)',
+                          borderRadius: 'var(--radius-xs)',
+                          padding: '8px 12px',
+                        }}
+                      >
+                        <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 2 }}>
+                          {ans.label}
+                        </div>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', wordBreak: 'break-word' }}>
+                          {ans.value}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>No answers recorded for this submission.</div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* ── REGISTRATION LINKS & APPLICATION PORTALS ── */}
       {opp.links?.length > 0 && (
         <div style={{
           background: 'var(--surface)',
           border: '1px solid var(--border)',
-          borderLeft: '4px solid var(--primary-brand)',
-          borderRadius: 14,
+          borderRadius: 'var(--radius-squircle)',
           padding: '20px 24px',
-          marginBottom: 24,
-          boxShadow: '0 2px 6px rgba(0, 0, 0, 0.02)'
+          marginBottom: 20,
+          boxShadow: 'var(--shadow-sm)'
         }}>
-          <div style={{ fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--primary-brand)', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <LinkIcon size={14} /> Application Portals & Important Links ({opp.links.length})
+          <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <LinkIcon size={15} color="var(--text-secondary)" aria-hidden="true" /> Application Portals &amp; Important Links ({opp.links.length})
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
@@ -1040,7 +1118,7 @@ export default function OpportunityDetail() {
                 style={{
                   background: 'var(--card-subtle)',
                   border: '1px solid var(--border)',
-                  borderRadius: 8,
+                  borderRadius: 'var(--radius-sm)',
                   padding: '10px 14px',
                   display: 'flex',
                   justifyContent: 'space-between',
@@ -1048,11 +1126,11 @@ export default function OpportunityDetail() {
                   gap: 10
                 }}
               >
-                <div style={{ overflow: 'hidden' }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 2 }}>
-                    {link.label || `Registration Link ${i + 1}`}
+                <div style={{ overflow: 'hidden', minWidth: 0 }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 2 }}>
+                    {getSmartLinkLabel(link, opp.company, i)}
                   </div>
-                  <div style={{ fontSize: 11.5, color: 'var(--text-muted)', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
+                  <div title={link.url} style={{ fontSize: 12, color: 'var(--text-secondary)', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
                     {link.url}
                   </div>
                 </div>
@@ -1065,36 +1143,19 @@ export default function OpportunityDetail() {
                       toast.success('Link copied to clipboard!');
                     }}
                     title="Copy Link"
-                    style={{
-                      background: 'var(--surface)',
-                      border: '1px solid var(--border)',
-                      borderRadius: 6,
-                      padding: '5px 8px',
-                      cursor: 'pointer',
-                      color: 'var(--text-secondary)'
-                    }}
+                    aria-label={`Copy ${getSmartLinkLabel(link, opp.company, i)}`}
+                    className="btn btn-secondary btn-sm"
                   >
-                    <Copy size={13} />
+                    <Copy size={13} aria-hidden="true" />
                   </button>
 
                   <a
                     href={link.url}
                     target="_blank"
                     rel="noreferrer"
-                    style={{
-                      background: 'var(--primary-brand)',
-                      color: '#FFFFFF',
-                      borderRadius: 6,
-                      padding: '5px 10px',
-                      fontSize: 12,
-                      fontWeight: 600,
-                      textDecoration: 'none',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4
-                    }}
+                    className="btn btn-primary btn-sm"
                   >
-                    <span>Open</span> <ExternalLink size={11} />
+                    <span>Open</span> <ExternalLink size={12} aria-hidden="true" />
                   </a>
                 </div>
               </div>
@@ -1198,7 +1259,9 @@ export default function OpportunityDetail() {
 
       {Object.entries(sectionsMap).map(([secName, secFields]) => {
         const visible = secFields.filter(f => !f.hidden);
-        return (
+        const skillMatch = computeSkillMatch(opp, profile);
+
+  return (
           <div key={secName} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, marginBottom: 16, overflow: 'hidden', boxShadow: '0 1px 3px rgba(0, 0, 0, 0.02)' }}>
             <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--card-subtle)' }}>
               <h3 style={{ margin: 0, fontSize: 13.5, color: 'var(--text-primary)', fontWeight: 700 }}>{secName}</h3>
@@ -1238,7 +1301,9 @@ export default function OpportunityDetail() {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
                   {visible.map((f) => {
                     const isUrl = f.value && (f.value.startsWith('http://') || f.value.startsWith('https://') || f.fieldType === 'url');
-                    return (
+                    const skillMatch = computeSkillMatch(opp, profile);
+
+  return (
                       <div key={f.id || f._id} style={{ background: 'var(--card-subtle)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span style={{ fontSize: 12.5, color: 'var(--text-secondary)', fontWeight: 600 }}>{f.label}</span>
                         {isUrl ? (

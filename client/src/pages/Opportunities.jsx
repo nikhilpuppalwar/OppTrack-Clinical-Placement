@@ -134,6 +134,46 @@ export default function Opportunities() {
   const [autoUpdatePage, setAutoUpdatePage] = useState(1);
   const [autoUpdatePageSize, setAutoUpdatePageSize] = useState(5);
 
+  const formatCompensation = (rawPay) => {
+    if (!rawPay) return null;
+    const str = String(rawPay).trim();
+    if (!str) return null;
+    const lower = str.toLowerCase();
+
+    // Monthly stipend: e.g. "₹10,000 per month", "15000 / month", "25k pm"
+    if (lower.includes('month') || lower.includes('/mo') || /\bpm\b/.test(lower)) {
+      const kMatch = str.match(/([\d.]+)\s*k\b/i);
+      if (kMatch) {
+        const val = Math.round(Number(kMatch[1]) * 1000);
+        return `₹${val.toLocaleString('en-IN')} / mo`;
+      }
+      const numMatch = str.replace(/,/g, '').match(/(\d+(?:\.\d+)?)/);
+      if (numMatch) {
+        return `₹${Number(numMatch[1]).toLocaleString('en-IN')} / mo`;
+      }
+      return str;
+    }
+
+    // Already in LPA (e.g. "5.5-7 LPA", "7 LPA", "12.5 LPA")
+    if (lower.includes('lpa')) {
+      const cleaned = str.replace(/^(inr|rs\.?|₹)\s*/i, '').replace(/\s*-\s*/g, '–').replace(/\s+lpa/i, ' LPA');
+      return `₹${cleaned}`;
+    }
+
+    // Large annual INR amount (e.g. "INR 13,39,370" -> "₹13.39 LPA")
+    const annualMatch = str.replace(/,/g, '').match(/(?:inr|rs\.?|₹)?\s*(\d{5,9})/i);
+    if (annualMatch) {
+      const amount = Number(annualMatch[1]);
+      if (amount >= 100000) {
+        const lpa = Number((amount / 100000).toFixed(2));
+        return `₹${lpa} LPA`;
+      }
+      return `₹${amount.toLocaleString('en-IN')}`;
+    }
+
+    return str;
+  };
+
   const getOppPay = (opp) => {
     if (opp.ctc) return opp.ctc;
     if (opp.stipend) return opp.stipend;
@@ -734,60 +774,41 @@ export default function Opportunities() {
 
         <Link
           to="/opportunities/new"
-          style={{
-            background: 'var(--primary-brand)',
-            color: '#FFFFFF',
-            fontSize: 13.5,
-            fontWeight: 600,
-            padding: '9px 18px',
-            textDecoration: 'none',
-            borderRadius: 6,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 7,
-            boxShadow: '0 2px 8px var(--primary-brand-glow)',
-            transition: 'background 0.15s ease'
-          }}
+          className="btn btn-primary"
         >
-          <Plus size={16} /> Add Opportunity
+          <Plus size={16} aria-hidden="true" /> Add Opportunity
         </Link>
       </header>
 
       {/* Primary View Switcher: Tracked Opportunities vs Pending Review */}
-      <div style={{ display: 'flex', gap: 12, marginBottom: 28, borderBottom: '1px solid var(--border)', paddingBottom: 16, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', gap: 10 }}>
+      <div style={{ display: 'flex', gap: 12, marginBottom: 24, borderBottom: '1px solid var(--border)', paddingBottom: 14, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button
+            type="button"
             onClick={() => setViewTab('tracked')}
-            style={{
-              display: 'flex', alignItems: 'center', gap: 8,
-              padding: '8px 18px', borderRadius: 8, fontSize: 13, fontWeight: 600,
-              background: viewTab === 'tracked' ? 'var(--primary-brand-light)' : 'transparent',
-              color: viewTab === 'tracked' ? 'var(--primary-brand-text)' : 'var(--text-secondary)',
-              border: viewTab === 'tracked' ? '1px solid var(--border)' : '1px solid transparent',
-              cursor: 'pointer'
-            }}
+            className={`btn btn-sm ${viewTab === 'tracked' ? 'btn-secondary' : 'btn-ghost'}`}
           >
-            <CalendarDays size={15} color={viewTab === 'tracked' ? 'var(--primary-brand)' : 'currentColor'} />
+            <CalendarDays size={15} color={viewTab === 'tracked' ? 'var(--primary-brand)' : 'currentColor'} aria-hidden="true" />
             Tracked Opportunities ({allOpps.length})
           </button>
 
           <button
+            type="button"
             onClick={() => setViewTab('pending')}
-            style={{
-              display: 'flex', alignItems: 'center', gap: 8,
-              padding: '8px 18px', borderRadius: 8, fontSize: 13, fontWeight: 600,
-              background: viewTab === 'pending' ? 'var(--danger-bg)' : 'transparent',
-              color: viewTab === 'pending' ? 'var(--danger)' : 'var(--text-secondary)',
-              border: viewTab === 'pending' ? '1px solid var(--border)' : '1px solid transparent',
-              cursor: 'pointer'
-            }}
+            className={`btn btn-sm ${viewTab === 'pending' ? 'btn-secondary' : 'btn-ghost'}`}
           >
-            <Mail size={15} color={viewTab === 'pending' ? 'var(--danger)' : 'currentColor'} />
+            <Mail size={15} color={viewTab === 'pending' ? 'var(--primary-brand)' : 'currentColor'} aria-hidden="true" />
             Pending Review (Gmail)
             {pendingItems.length > 0 && (
               <span style={{
-                background: '#DC3545', color: '#fff', fontSize: 11, fontWeight: 800,
-                padding: '2px 8px', borderRadius: 10, marginLeft: 4
+                background: 'var(--card-subtle)',
+                color: 'var(--text-secondary)',
+                border: '1px solid var(--border)',
+                fontSize: 11.5,
+                fontWeight: 700,
+                padding: '1px 7px',
+                borderRadius: 'var(--radius-xs)',
+                marginLeft: 2,
               }}>
                 {pendingItems.length}
               </span>
@@ -797,15 +818,12 @@ export default function Opportunities() {
 
         {viewTab === 'pending' && (
           <button
+            type="button"
             onClick={handleSyncGmail}
             disabled={syncingGmail}
-            style={{
-              background: 'rgba(220, 53, 69, 0.12)', border: '1px solid rgba(220, 53, 69, 0.25)',
-              color: 'var(--danger, #DC3545)', padding: '7px 14px', borderRadius: 6, fontSize: 12, fontWeight: 600,
-              cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6
-            }}
+            className="btn btn-secondary btn-sm"
           >
-            <RefreshCw size={13} className={syncingGmail ? 'spin' : ''} />
+            <RefreshCw size={13} className={syncingGmail ? 'spin' : ''} aria-hidden="true" />
             {syncingGmail ? 'Checking Gmail…' : 'Sync Gmail Now'}
           </button>
         )}
@@ -1939,69 +1957,60 @@ export default function Opportunities() {
         </div>
       ) : (
         <>
-          {/* Segmented Category Filter Bar & Search */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginBottom: 24 }}>
-            {/* Top bar: Category tabs + Search */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
-              {/* Category Segmented Control */}
-              <div style={{ display: 'flex', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 3, gap: 3, boxShadow: '0 1px 3px rgba(0, 0, 0, 0.03)' }}>
+          {/* Segmented Category Filter Bar & Left-Aligned Table Controls */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 20 }}>
+            {/* Category Segmented Control */}
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+              <div style={{ display: 'flex', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: 4, gap: 4 }}>
                 {EMP_TYPES.map(t => (
                   <button
                     key={t.key}
+                    type="button"
                     onClick={() => setFilters(f => ({ ...f, employmentType: t.key }))}
-                    style={{
-                      background: filters.employmentType === t.key ? 'rgba(24, 183, 160, 0.15)' : 'transparent',
-                      color: filters.employmentType === t.key ? 'var(--primary-brand)' : 'var(--text-secondary)',
-                      border: 'none',
-                      padding: '6px 14px',
-                      borderRadius: 6,
-                      fontSize: 13,
-                      fontWeight: filters.employmentType === t.key ? 700 : 500,
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease'
-                    }}
+                    className={`btn btn-sm ${filters.employmentType === t.key ? 'btn-secondary' : 'btn-ghost'}`}
                   >
                     {t.label}
                   </button>
                 ))}
               </div>
-
-              {/* Search box */}
-              <div style={{ position: 'relative', width: 280 }}>
-                <Search size={15} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-                <input
-                  type="text"
-                  placeholder="Search company or role..."
-                  value={filters.search}
-                  onChange={e => setFilters(f => ({ ...f, search: e.target.value }))}
-                  style={{
-                    width: '100%',
-                    background: 'var(--surface)',
-                    color: 'var(--text-primary)',
-                    border: '1px solid var(--border)',
-                    borderRadius: 6,
-                    paddingLeft: 34,
-                    paddingRight: 12,
-                    paddingTop: 8,
-                    paddingBottom: 8,
-                    fontSize: 13,
-                    outline: 'none',
-                    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.02)'
-                  }}
-                />
-              </div>
             </div>
 
-            {/* Secondary Filter Row: Status, Sort, Order & Active filters */}
+            {/* Unified Left-Aligned Control Row: Search, Status, Sort, Order */}
             <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                {/* Search box grouped on the left with filters */}
+                <div style={{ position: 'relative', width: 240 }}>
+                  <Search size={14} aria-hidden="true" style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                  <input
+                    type="text"
+                    aria-label="Search company or role"
+                    placeholder="Search company or role..."
+                    value={filters.search}
+                    onChange={e => setFilters(f => ({ ...f, search: e.target.value }))}
+                    style={{
+                      width: '100%',
+                      height: 36,
+                      background: 'var(--input-bg)',
+                      color: 'var(--input-text)',
+                      border: '1px solid var(--input-border)',
+                      borderRadius: 'var(--radius-sm)',
+                      paddingLeft: 32,
+                      paddingRight: 12,
+                      fontSize: 12.5,
+                      outline: 'none',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                </div>
+
                 {/* Status Filter */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, padding: '6px 12px' }}>
-                  <Filter size={14} color="var(--text-muted)" />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 36, background: 'var(--input-bg)', border: '1px solid var(--input-border)', borderRadius: 'var(--radius-sm)', padding: '0 12px', boxSizing: 'border-box' }}>
+                  <Filter size={14} color="var(--text-muted)" aria-hidden="true" />
                   <select
+                    aria-label="Filter by status"
                     value={filters.status}
                     onChange={e => setFilters(f => ({ ...f, status: e.target.value }))}
-                    style={{ background: 'transparent', border: 'none', color: 'var(--text-primary)', fontSize: 12.5, outline: 'none', cursor: 'pointer', fontWeight: 500 }}
+                    style={{ background: 'transparent', border: 'none', color: 'var(--input-text)', fontSize: 12.5, outline: 'none', cursor: 'pointer', fontWeight: 500 }}
                   >
                     <option value="" style={{ background: 'var(--surface)', color: 'var(--text-primary)' }}>Status: All Stages</option>
                     {STATUSES.filter(Boolean).map(s => (
@@ -2013,12 +2022,13 @@ export default function Opportunities() {
                 </div>
 
                 {/* Sort By Field */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 6, padding: '6px 12px' }}>
-                  <ArrowUpDown size={14} color="var(--text-muted)" />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 36, background: 'var(--input-bg)', border: '1px solid var(--input-border)', borderRadius: 'var(--radius-sm)', padding: '0 12px', boxSizing: 'border-box' }}>
+                  <ArrowUpDown size={14} color="var(--text-muted)" aria-hidden="true" />
                   <select
+                    aria-label="Sort opportunities by"
                     value={filters.sortBy}
                     onChange={e => setFilters(f => ({ ...f, sortBy: e.target.value }))}
-                    style={{ background: 'transparent', border: 'none', color: 'var(--text-primary)', fontSize: 12.5, outline: 'none', cursor: 'pointer', fontWeight: 500 }}
+                    style={{ background: 'transparent', border: 'none', color: 'var(--input-text)', fontSize: 12.5, outline: 'none', cursor: 'pointer', fontWeight: 500 }}
                   >
                     <option value="newest" style={{ background: 'var(--surface)', color: 'var(--text-primary)' }}>Sort: Newest First</option>
                     <option value="company" style={{ background: 'var(--surface)', color: 'var(--text-primary)' }}>Sort: Company Name</option>
@@ -2029,23 +2039,18 @@ export default function Opportunities() {
                   </select>
                 </div>
 
-                {/* Ascending / Descending Toggle Button */}
+                {/* Ascending / Descending Toggle matching dropdown height & weight */}
                 <button
                   type="button"
                   onClick={() => setFilters(f => ({ ...f, sortOrder: f.sortOrder === 'asc' ? 'desc' : 'asc' }))}
                   title={`Sort order: ${filters.sortOrder === 'asc' ? 'Ascending' : 'Descending'}. Click to toggle.`}
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: 6,
-                    background: 'var(--surface)', border: '1px solid var(--border)',
-                    borderRadius: 6, padding: '7px 12px',
-                    color: 'var(--text-primary)', fontSize: 12.5, fontWeight: 600,
-                    cursor: 'pointer', transition: 'all 0.15s ease'
-                  }}
+                  className="btn btn-secondary btn-sm"
+                  style={{ height: 36, fontWeight: 500 }}
                 >
                   {filters.sortOrder === 'asc' ? (
-                    <ArrowUp size={14} color="var(--primary-brand)" />
+                    <ArrowUp size={14} color="var(--text-muted)" aria-hidden="true" />
                   ) : (
-                    <ArrowDown size={14} color="var(--primary-brand)" />
+                    <ArrowDown size={14} color="var(--text-muted)" aria-hidden="true" />
                   )}
                   <span>{filters.sortOrder === 'asc' ? 'Ascending' : 'Descending'}</span>
                 </button>
@@ -2055,20 +2060,10 @@ export default function Opportunities() {
                   <button
                     type="button"
                     onClick={() => setFilters({ search: '', status: '', employmentType: '', sortBy: 'newest', sortOrder: 'desc' })}
-                    style={{
-                      background: 'transparent',
-                      border: 'none',
-                      color: 'var(--danger, #DC3545)',
-                      fontSize: 12.5,
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      padding: '6px 10px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 4
-                    }}
+                    className="btn btn-ghost btn-sm"
+                    style={{ color: 'var(--danger)' }}
                   >
-                    <X size={13} /> Reset Filters
+                    <X size={13} aria-hidden="true" /> Reset Filters
                   </button>
                 )}
               </div>
@@ -2181,7 +2176,7 @@ export default function Opportunities() {
                   </thead>
                   <tbody>
                     {paginatedOpps.map(opp => {
-                      const pay = getOppPay(opp);
+                      const pay = formatCompensation(getOppPay(opp));
                       const deadline = getOppDeadline(opp);
                       const typeLabel = (opp.employmentType || 'placement').replace('-', ' ');
                       const initials = getCompanyInitials(opp.company);
@@ -2190,16 +2185,16 @@ export default function Opportunities() {
                         <tr
                           key={opp._id}
                           className="table-row"
-                          style={{ borderBottom: '1px solid var(--border)' }}
+                          style={{ borderBottom: '1px solid var(--border)', height: 60 }}
                         >
                           {/* Company Name & AI Tag */}
-                          <td style={{ padding: '14px 18px', textAlign: 'left' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+                          <td style={{ padding: '10px 18px', textAlign: 'left', maxWidth: 260 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 11, minWidth: 0 }}>
                               <div
                                 style={{
                                   width: 32,
                                   height: 32,
-                                  borderRadius: 8,
+                                  borderRadius: 'var(--radius-sm)',
                                   background: 'rgba(24, 183, 160, 0.15)',
                                   border: '1px solid rgba(24, 183, 160, 0.3)',
                                   display: 'flex',
@@ -2208,15 +2203,26 @@ export default function Opportunities() {
                                   fontSize: 11,
                                   fontFamily: 'JetBrains Mono, monospace',
                                   fontWeight: 700,
-                                  color: 'var(--primary-brand)'
+                                  color: 'var(--primary-brand)',
+                                  flexShrink: 0,
                                 }}
                               >
                                 {initials}
                               </div>
-                              <div>
+                              <div style={{ minWidth: 0 }}>
                                 <Link
                                   to={`/opportunities/${opp._id}`}
-                                  style={{ fontWeight: 600, color: 'var(--text-primary)', textDecoration: 'none', fontSize: 13.5, display: 'block' }}
+                                  title={opp.company}
+                                  style={{
+                                    fontWeight: 600,
+                                    color: 'var(--text-primary)',
+                                    textDecoration: 'none',
+                                    fontSize: 13.5,
+                                    display: 'block',
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                  }}
                                 >
                                   {opp.company}
                                 </Link>
@@ -2234,7 +2240,7 @@ export default function Opportunities() {
                                       fontWeight: 600,
                                       textTransform: 'uppercase',
                                       background: 'rgba(24, 183, 160, 0.15)',
-                                      borderRadius: 4
+                                      borderRadius: 'var(--radius-xs)'
                                     }}
                                   >
                                     AI Extracted
@@ -2245,37 +2251,51 @@ export default function Opportunities() {
                           </td>
 
                           {/* Role */}
-                          <td style={{ padding: '14px 18px', textAlign: 'left', fontWeight: 500, color: 'var(--text-primary)', fontSize: 13.5 }}>
+                          <td
+                            title={opp.role}
+                            style={{
+                              padding: '10px 18px',
+                              textAlign: 'left',
+                              fontWeight: 500,
+                              color: 'var(--text-primary)',
+                              fontSize: 13.5,
+                              maxWidth: 240,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
                             {opp.role}
                           </td>
 
                           {/* Compensation */}
-                          <td style={{ padding: '14px 18px', textAlign: 'left', fontFamily: 'JetBrains Mono, monospace', fontSize: 13, color: pay ? '#16A34A' : 'var(--text-muted)', fontWeight: pay ? 600 : 400 }}>
+                          <td style={{ padding: '10px 18px', textAlign: 'left', fontFamily: 'JetBrains Mono, monospace', fontSize: 13, color: pay ? '#16A34A' : 'var(--text-muted)', fontWeight: pay ? 600 : 400, whiteSpace: 'nowrap' }}>
                             {pay ? pay : <span>—</span>}
                           </td>
 
                           {/* Type */}
-                          <td style={{ padding: '14px 18px', textAlign: 'left', fontSize: 12.5, color: 'var(--text-secondary)', textTransform: 'capitalize' }}>
+                          <td style={{ padding: '10px 18px', textAlign: 'left', fontSize: 12.5, color: 'var(--text-secondary)', textTransform: 'capitalize', whiteSpace: 'nowrap' }}>
                             {typeLabel}
                           </td>
 
                           {/* Deadline */}
-                          <td style={{ padding: '14px 18px', textAlign: 'left' }}>
+                          <td style={{ padding: '10px 18px', textAlign: 'left', whiteSpace: 'nowrap' }}>
                             <DeadlineBadge deadline={deadline} />
                           </td>
 
                           {/* Status Selector */}
-                          <td style={{ padding: '14px 18px', textAlign: 'left' }}>
+                          <td style={{ padding: '10px 18px', textAlign: 'left' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                               <select
+                                aria-label={`Status for ${opp.company}`}
                                 value={opp.status || 'not_applied'}
                                 onChange={(e) => handleStatusChange(opp._id, e.target.value)}
                                 style={{
-                                  background: 'var(--card-subtle)',
-                                  border: '1px solid var(--border)',
-                                  borderRadius: 6,
+                                  background: 'var(--input-bg)',
+                                  border: '1px solid var(--input-border)',
+                                  borderRadius: 'var(--radius-xs)',
                                   padding: '5px 8px',
-                                  color: 'var(--text-primary)',
+                                  color: 'var(--input-text)',
                                   fontSize: 12,
                                   fontWeight: 600,
                                   cursor: 'pointer',
@@ -2296,30 +2316,38 @@ export default function Opportunities() {
                           </td>
 
                           {/* Action Icons */}
-                          <td style={{ padding: '14px 18px', textAlign: 'right' }}>
-                            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', alignItems: 'center' }}>
+                          <td style={{ padding: '10px 18px', textAlign: 'right' }}>
+                            <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end', alignItems: 'center' }}>
                               <button
+                                type="button"
                                 onClick={() => { setActiveAiOpp(opp); setChangesSummary(null); setFollowUpText(''); }}
                                 title="AI Merge Follow-up Email"
-                                style={{ background: 'transparent', border: 'none', color: 'var(--primary-brand)', cursor: 'pointer', padding: 4 }}
+                                aria-label={`AI merge follow-up for ${opp.company}`}
+                                className="btn btn-ghost btn-sm"
+                                style={{ color: 'var(--primary-brand)' }}
                               >
-                                <Sparkles size={16} />
+                                <Sparkles size={15} aria-hidden="true" />
                               </button>
 
                               <button
+                                type="button"
                                 onClick={() => navigate(`/opportunities/${opp._id}`)}
                                 title="View Details"
-                                style={{ background: 'transparent', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: 4 }}
+                                aria-label={`View ${opp.company}`}
+                                className="btn btn-ghost btn-sm"
                               >
-                                <Eye size={16} />
+                                <Eye size={15} aria-hidden="true" />
                               </button>
 
                               <button
+                                type="button"
                                 onClick={() => handleDelete(opp._id)}
                                 title="Delete Record"
-                                style={{ background: 'transparent', border: 'none', color: 'var(--danger, #DC3545)', cursor: 'pointer', padding: 4 }}
+                                aria-label={`Delete ${opp.company}`}
+                                className="btn btn-ghost btn-sm"
+                                style={{ color: 'var(--danger)' }}
                               >
-                                <Trash2 size={16} />
+                                <Trash2 size={15} aria-hidden="true" />
                               </button>
                             </div>
                           </td>

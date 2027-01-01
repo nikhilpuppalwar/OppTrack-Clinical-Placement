@@ -170,8 +170,8 @@
   --amber-bg: #2A1B07;
   --rose: #FB7185;
   --rose-bg: #2D1017;
-  --input-bg: #131E32;
-  --input-border: #22334F;
+  --input-bg: #0B1120;
+  --input-border: #33486B;
   --input-text: #F8FAFC;
 
   /* ── 6. SHADOWS & ELEVATION ──────────────────────────────────────────────── */
@@ -180,4 +180,277 @@
   --shadow-md: 0 8px 28px -4px rgba(0, 0, 0, 0.65);
   --shadow-lg: 0 14px 38px -4px rgba(0, 0, 0, 0.8);
   --shadow-plum: 0 6px 20px var(--primary-brand-glow);
+}
+
+/* ==============================================================================
+ * 🔘 SHARED BUTTON SYSTEM (5-variant semantic scale)
+ * ============================================================================== */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  border: 1px solid transparent;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: var(--transition);
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.btn-sm {
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.btn-primary {
+  background: var(--primary-brand);
+  color: #FFFFFF;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--primary-brand-hover);
+}
+
+.btn-secondary {
+  background: var(--surface);
+  color: var(--text-primary);
+  border-color: var(--border);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--card-subtle);
+  border-color: var(--border-hover);
+}
+
+.btn-danger {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-color: rgba(220, 38, 38, 0.28);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: var(--danger);
+  color: #FFFFFF;
+  border-color: var(--danger);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.btn-ghost:hover:not(:disabled) {
+  background: var(--card-subtle);
+  color: var(--text-primary);
+}
+
+/* ==============================================================================
+ * ⚙️ SETTINGS LAYOUT & ACCESSIBLE SWITCHES
+ * ============================================================================== */
+.settings-shell {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding-bottom: 64px;
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.settings-column {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.settings-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-squircle);
+  padding: 22px 24px;
+  box-shadow: var(--shadow-sm);
+}
+
+.settings-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-card-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.settings-card-desc {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  margin: 3px 0 0 0;
+  line-height: 1.45;
+}
+
+.settings-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.settings-row:first-child {
+  padding-top: 0;
+}
+
+.toggle-switch {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--capsule-bg);
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard);
+}
+
+.toggle-switch[aria-checked="true"] {
+  background: var(--primary-brand);
+  border-color: var(--primary-brand);
+}
+
+.toggle-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background: #FFFFFF;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
+  transition: transform var(--motion-fast) var(--ease-standard);
+}
+
+.toggle-switch[aria-checked="true"] .toggle-switch-thumb {
+  transform: translateX(18px);
+}
+
+.toggle-switch:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 960px) {
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .settings-card {
+    padding: 18px 16px;
+  }
+  .settings-sender-form {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .toggle-switch,
+  .toggle-switch-thumb {
+    transition: none !important;
+  }
+}
+
+/* ==============================================================================
+ * 🌙 DARK THEME CONTRAST OVERRIDES (Buttons, Inputs, Cards, Switches)
+ * ============================================================================== */
+[data-theme="dark"] .settings-card {
+  border-color: #2A3F5F;
+}
+
+[data-theme="dark"] .btn-primary {
+  background: var(--primary-brand);
+  color: #042F2E;
+}
+
+[data-theme="dark"] .btn-primary:hover:not(:disabled) {
+  background: var(--primary-brand-hover);
+  color: #042F2E;
+}
+
+[data-theme="dark"] .btn-secondary {
+  background: var(--card-subtle);
+  border-color: var(--border-hover);
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] .btn-secondary:hover:not(:disabled) {
+  background: #273549;
+  border-color: #475569;
+}
+
+[data-theme="dark"] .btn-danger {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.38);
+  color: #FCA5A5;
+}
+
+[data-theme="dark"] .btn-danger:hover:not(:disabled) {
+  background: #DC2626;
+  border-color: #DC2626;
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .toggle-switch {
+  background: #0B1120;
+  border-color: #475569;
+}
+
+[data-theme="dark"] .toggle-switch .toggle-switch-thumb {
+  background: #CBD5E1;
+}
+
+[data-theme="dark"] .toggle-switch[aria-checked="true"] {
+  background: var(--primary-brand);
+  border-color: var(--primary-brand);
+}
+
+[data-theme="dark"] .toggle-switch[aria-checked="true"] .toggle-switch-thumb {
+  background: #042F2E;
 }

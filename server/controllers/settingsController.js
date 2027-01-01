@@ -254,20 +254,41 @@ const exportData = async (req, res) => {
 const exportCsv = async (req, res) => {
   try {
     const userId = req.user._id;
-    const opportunities = await Opportunity.find({ userId }).sort({ createdAt: -1 });
+    const opportunities = await Opportunity.find({ userId }).sort({ createdAt: -1 }).lean();
 
     const escapeCsv = (val) => {
       if (val === null || val === undefined) return '""';
-      const str = String(val).replace(/"/g, '""');
-      return `"${str}"`;
+      let str = String(val).replace(/\r?\n/g, ' ').trim();
+      // Prevent CSV formula injection in Excel/Sheets
+      if (/^[=+\-@\t\r]/.test(str)) {
+        str = `'${str}`;
+      }
+      return `"${str.replace(/"/g, '""')}"`;
+    };
+
+    const formatDate = (dateVal) => {
+      if (!dateVal) return '';
+      const d = new Date(dateVal);
+      if (Number.isNaN(d.getTime())) return '';
+      return d.toLocaleString('en-IN', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
     };
 
     const headers = [
       'Company',
       'Role',
-      'Type',
+      'Employment Type',
       'Status',
-      'Package',
+      'CTC',
+      'Stipend',
+      'PPO',
+      'Min CGPA',
       'Allowed Branches',
       'Application Deadline',
       'OA / Test Date',
@@ -276,30 +297,42 @@ const exportCsv = async (req, res) => {
       'Shortlist Updates',
       'Location',
       'Application URL',
+      'Notes',
       'Created At',
     ];
 
-    const rows = opportunities.map((opp) => [
-      escapeCsv(opp.company),
-      escapeCsv(opp.role),
-      escapeCsv(opp.type),
-      escapeCsv(opp.status),
-      escapeCsv(opp.package),
-      escapeCsv((opp.allowedBranches || []).join('; ')),
-      escapeCsv(opp.deadline ? new Date(opp.deadline).toISOString() : ''),
-      escapeCsv(opp.testDate ? new Date(opp.testDate).toISOString() : ''),
-      escapeCsv(opp.driveDate ? new Date(opp.driveDate).toISOString() : ''),
-      escapeCsv(opp.interviewDate ? new Date(opp.interviewDate).toISOString() : ''),
-      escapeCsv(opp.shortlistInfo),
-      escapeCsv(opp.location),
-      escapeCsv(opp.applyUrl),
-      escapeCsv(opp.createdAt ? new Date(opp.createdAt).toISOString() : ''),
-    ]);
+    const rows = opportunities.map((opp) => {
+      const primaryUrl = Array.isArray(opp.links) && opp.links.length > 0
+        ? opp.links.map((l) => l.url).filter(Boolean).join(' | ')
+        : '';
 
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+      return [
+        escapeCsv(opp.company),
+        escapeCsv(opp.role),
+        escapeCsv(opp.employmentType || 'placement'),
+        escapeCsv(opp.status),
+        escapeCsv(opp.ctc),
+        escapeCsv(opp.stipend),
+        escapeCsv(opp.ppo),
+        escapeCsv(opp.eligibility?.minCGPA ?? ''),
+        escapeCsv((opp.eligibility?.allowedBranches || []).join('; ')),
+        escapeCsv(formatDate(opp.deadline)),
+        escapeCsv(formatDate(opp.testDate)),
+        escapeCsv(formatDate(opp.driveDate)),
+        escapeCsv(formatDate(opp.interviewDate)),
+        escapeCsv(opp.shortlistInfo),
+        escapeCsv(opp.location),
+        escapeCsv(primaryUrl),
+        escapeCsv(opp.notes),
+        escapeCsv(formatDate(opp.createdAt)),
+      ];
+    });
+
+    // Include UTF-8 BOM so Excel renders Unicode symbols (e.g. ₹) properly
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
 
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename=opptrack-opportunities-${Date.now()}.csv`);
+    res.setHeader('Content-Disposition', `attachment; filename="opptrack-opportunities-${Date.now()}.csv"`);
     res.send(csvContent);
   } catch (err) {
     res.status(500).json({ message: err.message || 'Failed to export CSV' });

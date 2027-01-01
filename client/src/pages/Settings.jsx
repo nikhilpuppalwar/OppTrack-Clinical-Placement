@@ -1,24 +1,19 @@
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
 import { settingsAPI, googleAPI, gmailAPI, calendarAPI } from '../api';
-import { 
-  Eye, EyeOff, Sparkles, Send, Save, Bell, Download, CheckCircle2, 
-  AlertCircle, Cpu, Mail, ShieldCheck, Database, Sliders, Check,
-  CalendarDays, RefreshCw, Plus, Trash2, ExternalLink, Calendar, Link2,
-  Upload, FileSpreadsheet, BellRing, Clock, CheckCheck, AlertTriangle, LogOut, X
+import {
+  Eye, EyeOff, Download, Check, ChevronDown,
+  RefreshCw, Plus, Trash2, Upload, FileSpreadsheet,
+  CheckCheck, Mail
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import MissingKeyModal from '../components/MissingKeyModal';
 import {
-  isNotificationSupported,
   getNotificationPermission,
   requestNotificationPermission,
   sendDesktopNotification
 } from '../utils/notifications';
 
-// --- Constants ---
 const DEFAULT_SETTINGS = {
   reminderLeadHours: 24,
   notificationChannel: 'browser',
@@ -41,22 +36,22 @@ const PRESET_PROVIDERS = [
   { value: 'openai', label: 'OpenAI' },
   { value: 'anthropic', label: 'Anthropic Claude' },
   { value: 'deepseek', label: 'DeepSeek AI' },
-  { value: 'openrouter', label: 'OpenRouter.ai (Universal Multi-Model API)' },
+  { value: 'openrouter', label: 'OpenRouter.ai (Multi-Model API)' },
   { value: 'together', label: 'Together AI' },
   { value: 'mistral', label: 'Mistral AI' },
-  { value: 'groq', label: 'Groq Cloud (Fast LPU Inference — Recommended)' },
+  { value: 'groq', label: 'Groq Cloud (Recommended)' },
   { value: 'ollama', label: 'Ollama / Local LLM (Self-hosted)' },
-  { value: 'other', label: '✏️ Custom Provider / OpenAI-Compatible Endpoint...' },
+  { value: 'other', label: 'Custom Provider / OpenAI-Compatible Endpoint...' },
 ];
 
 const PRESET_MODELS = {
   gemini: [
-    { value: 'gemini-3.8-flash', label: 'gemini-3.8-flash (Recommended — Latest & Fastest)' },
+    { value: 'gemini-3.8-flash', label: 'gemini-3.8-flash (Recommended)' },
     { value: 'gemini-3.7-flash', label: 'gemini-3.7-flash' },
     { value: 'gemini-3.6-flash', label: 'gemini-3.6-flash' },
     { value: 'gemini-3.5-flash', label: 'gemini-3.5-flash' },
     { value: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite' },
-    { value: 'other', label: '✏️ Custom Model Name...' },
+    { value: 'other', label: 'Custom Model Name...' },
   ],
   openai: [
     { value: 'gpt-5.6-sol', label: 'gpt-5.6-sol (Recommended)' },
@@ -64,7 +59,7 @@ const PRESET_MODELS = {
     { value: 'gpt-5.6-luna', label: 'gpt-5.6-luna' },
     { value: 'gpt-5.6-cyber', label: 'gpt-5.6-cyber' },
     { value: 'gpt-5.3-codex', label: 'gpt-5.3-codex' },
-    { value: 'other', label: '✏️ Custom Model Name...' },
+    { value: 'other', label: 'Custom Model Name...' },
   ],
   anthropic: [
     { value: 'claude-fable-5', label: 'claude-fable-5 (Recommended)' },
@@ -72,7 +67,7 @@ const PRESET_MODELS = {
     { value: 'claude-sonnet-5', label: 'claude-sonnet-5' },
     { value: 'claude-opus-4-8', label: 'claude-opus-4-8' },
     { value: 'claude-sonnet-4-6', label: 'claude-sonnet-4-6' },
-    { value: 'other', label: '✏️ Custom Model Name...' },
+    { value: 'other', label: 'Custom Model Name...' },
   ],
   deepseek: [
     { value: 'deepseek-chat', label: 'deepseek-chat (Recommended)' },
@@ -80,7 +75,7 @@ const PRESET_MODELS = {
     { value: 'deepseek-v3', label: 'deepseek-v3' },
     { value: 'deepseek-r1', label: 'deepseek-r1' },
     { value: 'deepseek-coder', label: 'deepseek-coder' },
-    { value: 'other', label: '✏️ Custom Model Name...' },
+    { value: 'other', label: 'Custom Model Name...' },
   ],
   openrouter: [
     { value: 'openai/gpt-5', label: 'openai/gpt-5' },
@@ -88,7 +83,7 @@ const PRESET_MODELS = {
     { value: 'google/gemini', label: 'google/gemini' },
     { value: 'deepseek/deepseek-chat', label: 'deepseek/deepseek-chat' },
     { value: 'mistralai/mistral-large', label: 'mistralai/mistral-large' },
-    { value: 'other', label: '✏️ Custom Model Name...' },
+    { value: 'other', label: 'Custom Model Name...' },
   ],
   together: [
     { value: 'meta-llama/Llama-3.3-70B-Instruct-Turbo', label: 'meta-llama/Llama-3.3-70B-Instruct-Turbo' },
@@ -96,7 +91,7 @@ const PRESET_MODELS = {
     { value: 'deepseek-ai/DeepSeek-V3', label: 'deepseek-ai/DeepSeek-V3' },
     { value: 'deepseek-ai/DeepSeek-R1', label: 'deepseek-ai/DeepSeek-R1' },
     { value: 'mistralai/Mistral-7B-Instruct-v0.3', label: 'mistralai/Mistral-7B-Instruct-v0.3' },
-    { value: 'other', label: '✏️ Custom Model Name...' },
+    { value: 'other', label: 'Custom Model Name...' },
   ],
   mistral: [
     { value: 'mistral-medium-latest', label: 'mistral-medium-latest' },
@@ -104,41 +99,42 @@ const PRESET_MODELS = {
     { value: 'mistral-small-latest', label: 'mistral-small-latest' },
     { value: 'mistral-large-3', label: 'mistral-large-3' },
     { value: 'mistral-small-4', label: 'mistral-small-4' },
-    { value: 'other', label: '✏️ Custom Model Name...' },
+    { value: 'other', label: 'Custom Model Name...' },
   ],
   groq: [
-    { value: 'openai/gpt-oss-120b', label: 'openai/gpt-oss-120b (Recommended — High Quality & Fast)' },
-    { value: 'openai/gpt-oss-20b', label: 'openai/gpt-oss-20b (Ultra Fast)' },
+    { value: 'openai/gpt-oss-120b', label: 'openai/gpt-oss-120b (Recommended)' },
+    { value: 'openai/gpt-oss-20b', label: 'openai/gpt-oss-20b (Fast)' },
     { value: 'llama-3.3-70b-specdec', label: 'llama-3.3-70b-specdec' },
     { value: 'llama-3.1-70b-versatile', label: 'llama-3.1-70b-versatile' },
-    { value: 'other', label: '✏️ Custom Model Name...' },
+    { value: 'other', label: 'Custom Model Name...' },
   ],
   ollama: [
     { value: 'llama3.3', label: 'llama3.3 (Local)' },
     { value: 'mistral', label: 'mistral (Local)' },
     { value: 'qwen2.5', label: 'qwen2.5 (Local)' },
     { value: 'deepseek-r1', label: 'deepseek-r1 (Local)' },
-    { value: 'other', label: '✏️ Custom Model Name...' },
+    { value: 'other', label: 'Custom Model Name...' },
   ],
   other: [
-    { value: 'other', label: '✏️ Enter Custom Model Name...' },
+    { value: 'other', label: 'Enter Custom Model Name...' },
   ],
 };
 
-function DarkInput({ id, type = 'text', placeholder, value, onChange, prefix, suffix, accentColor = 'var(--primary-brand)' }) {
+function TextInput({ id, type = 'text', placeholder, value, onChange, prefix, suffix, describedBy }) {
   const [focused, setFocused] = useState(false);
   return (
     <div style={{
-      display: 'flex', alignItems: 'center',
-      background: 'var(--surface)',
-      border: `1px solid ${focused ? accentColor : 'var(--border)'}`,
-      boxShadow: focused ? `0 0 0 3px var(--primary-brand-glow)` : 'none',
-      borderRadius: 8,
+      display: 'flex',
+      alignItems: 'center',
+      background: 'var(--input-bg)',
+      border: `1px solid ${focused ? 'var(--primary-brand)' : 'var(--input-border)'}`,
+      boxShadow: focused ? '0 0 0 3px var(--primary-brand-glow)' : 'none',
+      borderRadius: 'var(--radius-sm)',
       overflow: 'hidden',
-      transition: 'all 0.15s ease',
+      transition: 'border-color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard)',
     }}>
       {prefix && (
-        <span style={{ paddingLeft: 12, color: focused ? accentColor : 'var(--text-muted)', fontSize: 14, display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+        <span style={{ paddingLeft: 12, color: focused ? 'var(--primary-brand)' : 'var(--text-muted)', display: 'flex', alignItems: 'center', flexShrink: 0 }}>
           {prefix}
         </span>
       )}
@@ -148,16 +144,18 @@ function DarkInput({ id, type = 'text', placeholder, value, onChange, prefix, su
         placeholder={placeholder}
         value={value}
         onChange={onChange}
+        aria-describedby={describedBy}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         style={{
           flex: 1,
+          minWidth: 0,
           background: 'transparent',
           border: 'none',
           outline: 'none',
-          color: 'var(--text-primary)',
-          fontSize: 14,
-          padding: '10px 12px',
+          color: 'var(--input-text)',
+          fontSize: 13.5,
+          padding: '9px 12px',
           fontFamily: type === 'password' ? 'ui-monospace, monospace' : 'inherit',
         }}
       />
@@ -166,74 +164,102 @@ function DarkInput({ id, type = 'text', placeholder, value, onChange, prefix, su
   );
 }
 
-function DarkSelect({ id, value, onChange, options, accentColor = 'var(--primary-brand)', prefix }) {
+function SelectInput({ id, value, onChange, options, describedBy }) {
   const [focused, setFocused] = useState(false);
   return (
     <div style={{
-      display: 'flex', alignItems: 'center',
-      background: 'var(--surface)',
-      border: `1px solid ${focused ? accentColor : 'var(--border)'}`,
-      boxShadow: focused ? `0 0 0 3px var(--primary-brand-glow)` : 'none',
-      borderRadius: 8,
+      display: 'flex',
+      alignItems: 'center',
+      background: 'var(--input-bg)',
+      border: `1px solid ${focused ? 'var(--primary-brand)' : 'var(--input-border)'}`,
+      boxShadow: focused ? '0 0 0 3px var(--primary-brand-glow)' : 'none',
+      borderRadius: 'var(--radius-sm)',
       overflow: 'hidden',
       position: 'relative',
-      transition: 'all 0.15s ease',
+      transition: 'border-color var(--motion-fast) var(--ease-standard), box-shadow var(--motion-fast) var(--ease-standard)',
     }}>
-      {prefix && (
-        <span style={{ paddingLeft: 12, color: focused ? accentColor : 'var(--text-muted)', fontSize: 14, flexShrink: 0 }}>
-          {prefix}
-        </span>
-      )}
       <select
         id={id}
         value={value}
         onChange={onChange}
+        aria-describedby={describedBy}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         style={{
-          flex: 1, background: 'transparent', border: 'none', outline: 'none',
-          color: 'var(--text-primary)', fontSize: 14, padding: '10px 36px 10px 12px',
-          appearance: 'none', cursor: 'pointer',
+          flex: 1,
+          minWidth: 0,
+          background: 'transparent',
+          border: 'none',
+          outline: 'none',
+          color: 'var(--input-text)',
+          fontSize: 13.5,
+          padding: '9px 34px 9px 12px',
+          appearance: 'none',
+          cursor: 'pointer',
         }}
       >
         {options.map(o => (
-          <option key={o.value} value={o.value} style={{ background: 'var(--surface)', color: 'var(--text-primary)' }}>{o.label}</option>
+          <option key={o.value} value={o.value} style={{ background: 'var(--surface)', color: 'var(--text-primary)' }}>
+            {o.label}
+          </option>
         ))}
       </select>
-      <span style={{ position: 'absolute', right: 12, color: 'var(--text-muted)', fontSize: 13, pointerEvents: 'none' }}>
-        ▾
-      </span>
+      <ChevronDown size={15} aria-hidden="true" style={{ position: 'absolute', right: 11, color: 'var(--text-muted)', pointerEvents: 'none' }} />
     </div>
   );
 }
 
 function FieldLabel({ children, htmlFor }) {
   return (
-    <label htmlFor={htmlFor} style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 6 }}>
+    <label htmlFor={htmlFor} style={{ display: 'block', fontSize: 12.5, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 6 }}>
       {children}
     </label>
   );
 }
 
+function ToggleSwitch({ id, checked, onChange, label, description, disabled = false }) {
+  return (
+    <div className="settings-row">
+      <div style={{ minWidth: 0 }}>
+        <label htmlFor={id} style={{ display: 'block', fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)', cursor: disabled ? 'not-allowed' : 'pointer' }}>
+          {label}
+        </label>
+        {description && (
+          <p style={{ margin: '2px 0 0 0', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+            {description}
+          </p>
+        )}
+      </div>
+      <button
+        id={id}
+        type="button"
+        role="switch"
+        aria-checked={Boolean(checked)}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
+        className="toggle-switch"
+      >
+        <span className="toggle-switch-thumb" />
+      </button>
+    </div>
+  );
+}
+
 export default function Settings() {
-  const { user, logout } = useAuth();
-  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [initialSettings, setInitialSettings] = useState(DEFAULT_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [testingEmail, setTestingEmail] = useState(false);
   const [testingAi, setTestingAi] = useState(false);
   const [showKey, setShowKey] = useState(false);
-  const [showSmtpPass, setShowSmtpPass] = useState(false);
   const [isCustomProvider, setIsCustomProvider] = useState(false);
   const [isCustomModel, setIsCustomModel] = useState(false);
-  const [activeTab, setActiveTab] = useState('all');
   const [keyModal, setKeyModal] = useState({ isOpen: false, keyType: 'AI', message: '' });
 
   // Google OAuth & Sync State
   const [googleStatus, setGoogleStatus] = useState({
     isConnected: false,
+    tokenExpired: false,
     connectedAt: null,
     googleEmail: null,
     gmailSyncEnabled: false,
@@ -251,7 +277,6 @@ export default function Settings() {
   // Notification & Reminders State
   const [browserPermission, setBrowserPermission] = useState(getNotificationPermission());
   const [upcomingReminders, setUpcomingReminders] = useState([]);
-  const [testingNotification, setTestingNotification] = useState(false);
 
   // Data & Backup State
   const [exportingCsv, setExportingCsv] = useState(false);
@@ -286,7 +311,7 @@ export default function Settings() {
       const { data } = await settingsAPI.getUpcomingReminders();
       setUpcomingReminders(data?.reminders || []);
     } catch {
-      // ignore
+      // silent
     }
   };
 
@@ -310,17 +335,14 @@ export default function Settings() {
     fetchSenders();
     fetchUpcomingReminders();
 
-    // Check URL parameters for OAuth return
     const params = new URLSearchParams(window.location.search);
     if (params.get('google') === 'connected') {
-      toast.success('Google Account connected successfully.');
+      toast.success('Google Account connected.');
       window.history.replaceState({}, document.title, window.location.pathname);
-      setActiveTab('google');
       fetchGoogleStatus();
     } else if (params.get('google') === 'error') {
       toast.error(`Google connection failed: ${params.get('message') || 'Authentication cancelled'}`);
       window.history.replaceState({}, document.title, window.location.pathname);
-      setActiveTab('google');
     }
   }, []);
 
@@ -331,40 +353,11 @@ export default function Settings() {
     try {
       await settingsAPI.update(settings);
       setInitialSettings(settings);
-      toast.success('Settings saved successfully!');
+      toast.success('Settings saved.');
     } catch {
       toast.error('Failed to save settings');
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleTestEmail = async () => {
-    if (!settings.smtpUser || !settings.smtpPass) {
-      return setKeyModal({
-        isOpen: true,
-        keyType: 'Email',
-        message: 'Please enter your SMTP Email and App Password before testing.',
-      });
-    }
-    setTestingEmail(true);
-    const id = toast.loading('Sending test email...');
-    try {
-      const { data } = await settingsAPI.testEmail(settings);
-      toast.success(data.message || 'Test email sent!', { id });
-    } catch (err) {
-      if (err.response?.data?.isKeyMissing) {
-        toast.dismiss(id);
-        setKeyModal({
-          isOpen: true,
-          keyType: 'Email',
-          message: err.response.data.message || 'SMTP Email and App Password are not configured.',
-        });
-      } else {
-        toast.error(err.response?.data?.message || 'SMTP failed. Check credentials.', { id });
-      }
-    } finally {
-      setTestingEmail(false);
     }
   };
 
@@ -384,7 +377,7 @@ export default function Settings() {
         ...settings,
         llmApiKey: settings.llmApiKey || (isLocalProvider ? 'ollama' : '')
       });
-      toast.success(data.message || 'AI connected!', { id });
+      toast.success(data.message || 'AI connected.', { id });
     } catch (err) {
       if (err.response?.data?.isKeyMissing) {
         toast.dismiss(id);
@@ -401,84 +394,53 @@ export default function Settings() {
     }
   };
 
-  // --- Notification Handlers ---
   const handleEnableDesktopNotifications = async () => {
     const perm = await requestNotificationPermission();
     setBrowserPermission(perm);
     if (perm === 'granted') {
       sendDesktopNotification({
-        title: '🔔 Desktop Notifications Enabled!',
-        body: 'You will now receive instant desktop alerts for upcoming assessment tests, campus drives, and deadlines.',
+        title: 'Desktop Notifications Enabled',
+        body: 'You will now receive alerts for upcoming assessment tests, campus drives, and deadlines.',
       });
-      toast.success('Desktop notifications enabled successfully!');
+      toast.success('Desktop notifications enabled.');
     } else if (perm === 'denied') {
-      toast.error('Notifications were blocked by your browser. Please permit notifications in browser site settings.');
+      toast.error('Notifications were blocked by your browser. Allow notifications in browser site settings.');
     }
   };
 
-  const handleTestNotification = async (milestoneType = 'test') => {
-    setTestingNotification(true);
-    const toastId = toast.loading('Sending test reminder notification...');
-    try {
-      const perm = await requestNotificationPermission();
-      setBrowserPermission(perm);
-
-      const { data } = await settingsAPI.testNotification({ milestoneType });
-
-      // Trigger native desktop notification
-      const desktopFired = sendDesktopNotification({
-        title: data?.notification?.title || 'Test Reminder: Online Assessment Alert',
-        body: data?.notification?.body || 'Upcoming assessment alert test.',
-      });
-
-      if (data?.notification?.emailSent) {
-        toast.success(`Notification delivered via Desktop & Email (SMTP)!`, { id: toastId });
-      } else if (desktopFired) {
-        toast.success(`Desktop notification alert delivered!`, { id: toastId });
-      } else {
-        toast.success(`Test notification generated successfully!`, { id: toastId });
-      }
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to dispatch test notification', { id: toastId });
-    } finally {
-      setTestingNotification(false);
-    }
-  };
-
-  // --- Data & Backup Handlers ---
   const handleExport = async () => {
     try {
       const res = await settingsAPI.export();
       const blob = res.data instanceof Blob ? res.data : new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
       const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a'); 
-      a.href = url; 
-      a.download = `opptrack-backup-${Date.now()}.json`; 
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `opptrack-backup-${Date.now()}.json`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       window.URL.revokeObjectURL(url);
-      toast.success('Complete JSON backup downloaded!');
-    } catch { 
-      toast.error('Export failed'); 
+      toast.success('JSON backup downloaded.');
+    } catch {
+      toast.error('Export failed');
     }
   };
 
   const handleExportCsv = async () => {
     setExportingCsv(true);
-    const toastId = toast.loading('Exporting opportunities spreadsheet (CSV)...');
+    const toastId = toast.loading('Exporting opportunities CSV...');
     try {
       const res = await settingsAPI.exportCsv();
       const blob = res.data instanceof Blob ? res.data : new Blob([res.data], { type: 'text/csv;charset=utf-8;' });
       const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a'); 
-      a.href = url; 
-      a.download = `opptrack-opportunities-${Date.now()}.csv`; 
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `opptrack-opportunities-${Date.now()}.csv`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       window.URL.revokeObjectURL(url);
-      toast.success('Opportunities CSV spreadsheet downloaded!', { id: toastId });
+      toast.success('Opportunities CSV downloaded.', { id: toastId });
     } catch (err) {
       toast.error(err.response?.data?.message || 'CSV export failed', { id: toastId });
     } finally {
@@ -502,7 +464,7 @@ export default function Settings() {
         setBackupFile(file);
         setBackupData(parsed);
         const count = parsed.opportunities?.length || parsed.jobs?.length || 0;
-        toast.success(`Backup file loaded: contains ${count} opportunities.`);
+        toast.success(`Backup file loaded (${count} opportunities).`);
       } catch (err) {
         toast.error('Could not parse JSON file: ' + err.message);
       }
@@ -513,17 +475,17 @@ export default function Settings() {
   const handleRestoreBackup = async () => {
     if (!backupData) return toast.error('Please select a backup JSON file first.');
     if (backupMode === 'replace') {
-      const confirmed = window.confirm('⚠️ Replace mode will wipe all current opportunities and replace them with this backup file. Continue?');
+      const confirmed = window.confirm('Replace mode will overwrite all current opportunities with this backup file. Continue?');
       if (!confirmed) return;
     }
     setImportingBackup(true);
-    const toastId = toast.loading('Restoring opportunities and vault from backup...');
+    const toastId = toast.loading('Restoring opportunities and profile from backup...');
     try {
       const { data } = await settingsAPI.importBackup({
         backupData,
         mode: backupMode,
       });
-      toast.success(data.message || 'Backup restored successfully!', { id: toastId });
+      toast.success(data.message || 'Backup restored.', { id: toastId });
       setBackupFile(null);
       setBackupData(null);
       fetchUpcomingReminders();
@@ -534,10 +496,9 @@ export default function Settings() {
     }
   };
 
-  // --- Google OAuth Handlers ---
   const handleConnectGoogle = async () => {
     setConnectingGoogle(true);
-    const toastId = toast.loading('Opening Google Consent screen…');
+    const toastId = toast.loading('Opening Google Consent screen...');
     try {
       const { data } = await googleAPI.getAuthUrl();
       if (data.url) {
@@ -567,8 +528,8 @@ export default function Settings() {
       const nextVal = !googleStatus.gmailSyncEnabled;
       const { data } = await googleAPI.updateSettings({ gmailSyncEnabled: nextVal });
       setGoogleStatus(prev => ({ ...prev, gmailSyncEnabled: data.gmailSyncEnabled }));
-      toast.success(nextVal ? 'Gmail Auto-Fetch enabled!' : 'Gmail Auto-Fetch disabled.');
-    } catch (err) {
+      toast.success(nextVal ? 'Gmail auto-fetch enabled.' : 'Gmail auto-fetch disabled.');
+    } catch {
       toast.error('Failed to update Gmail sync setting.');
     }
   };
@@ -578,8 +539,8 @@ export default function Settings() {
       const nextVal = !googleStatus.calendarSyncEnabled;
       const { data } = await googleAPI.updateSettings({ calendarSyncEnabled: nextVal });
       setGoogleStatus(prev => ({ ...prev, calendarSyncEnabled: data.calendarSyncEnabled }));
-      toast.success(nextVal ? 'Google Calendar Sync enabled!' : 'Google Calendar Sync disabled.');
-    } catch (err) {
+      toast.success(nextVal ? 'Google Calendar sync enabled.' : 'Google Calendar sync disabled.');
+    } catch {
       toast.error('Failed to update Calendar sync setting.');
     }
   };
@@ -592,7 +553,7 @@ export default function Settings() {
       const { data } = await gmailAPI.addSender(newSender);
       setTrustedSenders(prev => [data, ...prev]);
       setNewSender({ email: '', name: '' });
-      toast.success(`Added ${data.email} to trusted senders!`);
+      toast.success(`Added ${data.email} to trusted senders.`);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to add sender');
     } finally {
@@ -608,7 +569,7 @@ export default function Settings() {
         name: 'PCCOE Placement Cell (TPO)',
       });
       setTrustedSenders(prev => [data, ...prev]);
-      toast.success('Added PCCOE TPO to trusted senders!');
+      toast.success('Added PCCOE TPO to trusted senders.');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to add preset sender');
     } finally {
@@ -621,17 +582,17 @@ export default function Settings() {
       await gmailAPI.deleteSender(id);
       setTrustedSenders(prev => prev.filter(s => s._id !== id));
       toast.success(`Removed ${email}`);
-    } catch (err) {
+    } catch {
       toast.error('Failed to remove sender');
     }
   };
 
   const handleSyncGmailNow = async () => {
     setSyncingGmail(true);
-    const toastId = toast.loading('Checking trusted sender emails via Gmail API…');
+    const toastId = toast.loading('Checking trusted sender emails via Gmail API...');
     try {
       const { data } = await gmailAPI.sync();
-      toast.success(data.message || `Sync completed! Found ${data.newCount || 0} new opportunities.`, { id: toastId });
+      toast.success(data.message || `Sync completed. Found ${data.newCount || 0} new opportunities.`, { id: toastId });
       fetchGoogleStatus();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Gmail sync failed', { id: toastId });
@@ -642,10 +603,10 @@ export default function Settings() {
 
   const handleSyncCalendarNow = async () => {
     setSyncingCalendar(true);
-    const toastId = toast.loading('Mirroring all deadlines & test dates to Google Calendar…');
+    const toastId = toast.loading('Syncing deadlines and test dates to Google Calendar...');
     try {
       const { data } = await calendarAPI.syncAll();
-      toast.success(`Synced ${data.syncedCount || 0} milestones to Google Calendar!`, { id: toastId });
+      toast.success(`Synced ${data.syncedCount || 0} milestones to Google Calendar.`, { id: toastId });
     } catch (err) {
       toast.error(err.response?.data?.message || 'Calendar sync failed', { id: toastId });
     } finally {
@@ -655,850 +616,168 @@ export default function Settings() {
 
   const activeProviderKey = isCustomProvider ? 'other' : settings.llmProvider;
   const currentModels = PRESET_MODELS[activeProviderKey] || PRESET_MODELS.other || [
-    { value: 'other', label: '✏️ Enter Custom Model Name...' },
+    { value: 'other', label: 'Enter Custom Model Name...' },
   ];
 
   if (loading) return <div className="loading-center"><div className="spinner" /></div>;
 
-  const isAiConfigured = Boolean(settings.llmApiKey);
-  const isEmailConfigured = Boolean(settings.smtpUser && settings.smtpPass);
-
   return (
-    <div style={{ maxWidth: 1000, margin: '0 auto', paddingBottom: 100, fontFamily: 'Manrope, sans-serif' }}>
-      
-      {/* ── HEADER ── */}
-      <header style={{ borderBottom: '1px solid var(--border)', paddingBottom: 24, marginBottom: 28 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16 }}>
-          <div>
-            <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--text-primary)', margin: '0 0 6px 0', letterSpacing: '-0.02em' }}>
-              System Settings & Integrations
-            </h1>
-            <p style={{ margin: 0, fontSize: 14, color: 'var(--text-secondary)' }}>
-              Manage your Google Cloud OAuth, placement milestone alerts, AI parser, SMTP reminders, and database backups.
-            </p>
-          </div>
-
-          <button
-            onClick={handleSave}
-            disabled={saving}
-            style={{
-              background: 'var(--primary-brand)',
-              color: '#FFFFFF',
-              border: 'none',
-              padding: '10px 22px',
-              borderRadius: 'var(--radius-pill)',
-              fontSize: 13,
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              boxShadow: 'var(--shadow-plum)',
-              transition: 'all 0.15s ease',
-            }}
-          >
-            <Save size={15} /> {saving ? 'Saving…' : 'Save All Settings'}
-          </button>
-        </div>
-
-        {/* ── SYSTEM STATUS BADGES ── */}
-        <div style={{ display: 'flex', gap: 10, marginTop: 18, flexWrap: 'wrap' }}>
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 7,
-            padding: '5px 12px', borderRadius: 20, fontSize: 12, fontWeight: 600,
-            background: googleStatus.isConnected ? 'var(--info-bg)' : googleStatus.tokenExpired ? 'var(--warning-bg)' : 'var(--card-subtle)',
-            border: `1px solid ${googleStatus.isConnected ? 'var(--info)' : googleStatus.tokenExpired ? 'var(--warning)' : 'var(--border)'}`,
-            color: googleStatus.isConnected ? 'var(--info)' : googleStatus.tokenExpired ? 'var(--warning)' : 'var(--text-secondary)',
-          }}>
-            <CalendarDays size={13} />
-            <span>Google Sync: <strong>{googleStatus.isConnected ? (googleStatus.googleEmail || 'Connected') : googleStatus.tokenExpired ? 'Session Expired' : 'Not Connected'}</strong></span>
-            {googleStatus.isConnected ? <Check size={12} /> : googleStatus.tokenExpired ? <AlertTriangle size={12} /> : <span style={{ fontSize: 11, opacity: 0.7 }}>OAuth</span>}
-          </div>
-
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 7,
-            padding: '5px 12px', borderRadius: 20, fontSize: 12, fontWeight: 600,
-            background: browserPermission === 'granted' ? 'var(--success-bg)' : 'var(--warning-bg)',
-            border: `1px solid ${browserPermission === 'granted' ? 'var(--success)' : 'var(--warning)'}`,
-            color: browserPermission === 'granted' ? 'var(--success)' : 'var(--warning)',
-          }}>
-            <Bell size={13} />
-            <span>Browser Alerts: <strong>{browserPermission === 'granted' ? 'Enabled' : 'Permission Needed'}</strong></span>
-            {browserPermission === 'granted' ? <Check size={12} /> : <AlertTriangle size={12} />}
-          </div>
-
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 7,
-            padding: '5px 12px', borderRadius: 20, fontSize: 12, fontWeight: 600,
-            background: isAiConfigured ? 'var(--brand-light)' : 'var(--danger-bg)',
-            border: `1px solid ${isAiConfigured ? 'var(--primary-brand)' : 'var(--danger)'}`,
-            color: isAiConfigured ? 'var(--primary-brand)' : 'var(--danger)',
-          }}>
-            <Cpu size={13} />
-            <span>AI Parser: <strong>{isAiConfigured ? `${settings.llmProvider?.toUpperCase()} Ready` : 'Key Missing'}</strong></span>
-            {isAiConfigured ? <Check size={12} /> : <AlertCircle size={12} />}
-          </div>
-
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 7,
-            padding: '5px 12px', borderRadius: 20, fontSize: 12, fontWeight: 600,
-            background: 'var(--success-bg)',
-            border: '1px solid var(--success)',
-            color: 'var(--success)',
-          }}>
-            <Mail size={13} />
-            <span>Email Reminders: <strong>Active (Automated)</strong></span>
-          </div>
-        </div>
+    <div className="settings-shell">
+      {/* ── PAGE HEADER ── */}
+      <header style={{ marginBottom: 20 }}>
+        <h1 style={{ fontSize: '1.45rem', fontWeight: 700, color: 'var(--text-primary)', margin: 0, letterSpacing: '-0.02em' }}>
+          Settings
+        </h1>
+        <p style={{ margin: '3px 0 0 0', fontSize: 13, color: 'var(--text-secondary)' }}>
+          Manage your Google integrations, AI extraction, notifications, and data preferences.
+        </p>
       </header>
 
-      {/* ── SETTINGS NAVIGATION TABS (ORDERED BY IMPORTANCE) ── */}
-      <div style={{
-        display: 'flex', gap: 6, marginBottom: 26,
-        background: 'var(--card-subtle)', padding: 5, borderRadius: 10, border: '1px solid var(--border)',
-        overflowX: 'auto',
-      }}>
-        {[
-          { id: 'all', label: 'All Settings', icon: Sliders },
-          { id: 'google', label: '1. Google & Sync', icon: CalendarDays, accent: 'var(--info)' },
-          { id: 'senders', label: '2. Trusted Senders', icon: Mail, accent: 'var(--danger)' },
-          { id: 'reminders', label: '3. Notifications & Alerts', icon: Bell, accent: 'var(--warning)' },
-          { id: 'ai', label: '4. AI Engine', icon: Cpu, accent: 'var(--primary-brand)' },
-          { id: 'data', label: '5. Data & Backup', icon: Database, accent: 'var(--indigo)' },
-        ].map(tab => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              style={{
-                display: 'flex', alignItems: 'center', gap: 7,
-                padding: '8px 16px', borderRadius: 7, fontSize: 13, fontWeight: 600,
-                background: isActive ? 'var(--surface)' : 'transparent',
-                color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
-                border: 'none',
-                boxShadow: isActive ? 'var(--shadow-sm)' : 'none',
-                cursor: 'pointer', whiteSpace: 'nowrap',
-                transition: 'all var(--motion-fast) var(--ease-standard)',
-              }}
-            >
-              <Icon size={14} color={isActive ? (tab.accent || 'var(--primary-brand)') : 'var(--text-muted)'} />
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-
-        {/* ══════════════════════════════════════════════════════════════ */}
-        {/* ── CARD 1: GOOGLE CLOUD & OAUTH INTEGRATION (PRIORITY 1) ── */}
-        {/* ══════════════════════════════════════════════════════════════ */}
-        {(activeTab === 'all' || activeTab === 'google') && (
-          <div style={{
-            background: 'var(--surface)',
-            border: '1px solid var(--border)',
-            borderTop: '4px solid #2563EB',
-            borderRadius: 14,
-            padding: 28,
-            boxShadow: 'var(--shadow-sm)',
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20, flexWrap: 'wrap', gap: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div style={{
-                  width: 40, height: 40, borderRadius: 10,
-                  background: 'rgba(37, 99, 235, 0.12)', border: '1px solid rgba(37, 99, 235, 0.25)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3B82F6'
-                }}>
-                  <CalendarDays size={20} />
-                </div>
-                <div>
-                  <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 2px 0' }}>
-                    Google Cloud & OAuth Integration
-                  </h2>
-                  <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                    Auto-fetch placement emails via Gmail API and synchronize application deadlines, test dates, and drives to Google Calendar.
-                  </p>
-                </div>
+      {/* ── TWO-COLUMN SETTINGS GRID (Matches Reference Layout) ── */}
+      <div className="settings-grid">
+        {/* ════════════ LEFT COLUMN ════════════ */}
+        <div className="settings-column">
+          {/* ── GOOGLE CLOUD & OAUTH ── */}
+          <section className="settings-card" aria-labelledby="heading-google">
+            <div className="settings-card-header">
+              <div>
+                <h2 id="heading-google" className="settings-card-title">Google Cloud &amp; OAuth</h2>
+                <p className="settings-card-desc">
+                  Connect Gmail read-only access and Google Calendar milestone sync.
+                </p>
               </div>
-
-              <span style={{
-                fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em',
-                padding: '4px 10px', borderRadius: 6,
-                background: googleStatus.isConnected ? 'rgba(16, 185, 129, 0.12)' : googleStatus.tokenExpired ? 'rgba(245, 158, 11, 0.12)' : 'var(--card-subtle)',
-                color: googleStatus.isConnected ? '#10B981' : googleStatus.tokenExpired ? 'var(--amber-text, #F59E0B)' : 'var(--text-secondary)',
-                border: `1px solid ${googleStatus.isConnected ? 'rgba(16, 185, 129, 0.3)' : googleStatus.tokenExpired ? 'rgba(245, 158, 11, 0.3)' : 'var(--border)'}`
-              }}>
-                {googleStatus.isConnected ? 'OAuth Active' : googleStatus.tokenExpired ? '⚠️ Session Expired' : 'Not Connected'}
+              <span
+                style={{
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: googleStatus.isConnected ? 'var(--success)' : googleStatus.tokenExpired ? 'var(--warning)' : 'var(--text-secondary)',
+                }}
+              >
+                {googleStatus.isConnected ? 'Connected' : googleStatus.tokenExpired ? 'Session Expired' : 'Not Connected'}
               </span>
             </div>
 
-            {/* Google OAuth Connection Box */}
-            <div style={{
-              background: googleStatus.tokenExpired ? 'rgba(245, 158, 11, 0.08)' : 'var(--card-subtle)',
-              border: `1px solid ${googleStatus.isConnected ? 'rgba(16, 185, 129, 0.3)' : googleStatus.tokenExpired ? 'rgba(245, 158, 11, 0.3)' : 'var(--border)'}`,
-              borderRadius: 12,
-              padding: 20,
-              marginBottom: 24,
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: 16
-            }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-                  <span style={{
-                    width: 8, height: 8, borderRadius: '50%',
-                    background: googleStatus.isConnected ? '#10B981' : googleStatus.tokenExpired ? '#EF4444' : '#F59E0B'
-                  }} />
-                  <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>
-                    {googleStatus.isConnected
-                      ? `Connected as ${googleStatus.googleEmail || 'Google User'}`
-                      : googleStatus.tokenExpired
-                        ? `Session Expired (${googleStatus.googleEmail || 'Google Account'})`
-                        : 'Google Account Not Connected'}
-                  </span>
-                </div>
-                <p style={{ margin: 0, fontSize: 12, color: googleStatus.tokenExpired ? 'var(--amber-text, #F59E0B)' : 'var(--text-secondary)', maxWidth: 540, lineHeight: 1.5 }}>
+            <div className="settings-row" style={{ flexWrap: 'wrap' }}>
+              <div style={{ minWidth: 0, flex: '1 1 220px' }}>
+                <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)' }}>
                   {googleStatus.isConnected
-                    ? `Connected on ${new Date(googleStatus.connectedAt).toLocaleDateString('en-IN')}. Refresh tokens are encrypted with AES-256-GCM. No passwords or IMAP credentials are stored.`
+                    ? googleStatus.googleEmail || 'Google Account Connected'
                     : googleStatus.tokenExpired
-                      ? 'Your Google authorization expired or was revoked (invalid_grant). Google periodically expires test tokens. Click below to reconnect and restore Gmail sync & Google Calendar integration.'
-                      : 'Connect your Google account via official OAuth 2.0. Required scopes: Gmail read-only (for trusted placement senders) and Google Calendar events.'}
+                      ? `Session Expired (${googleStatus.googleEmail || 'Google Account'})`
+                      : 'Google Account'}
+                </div>
+                <p style={{ margin: '2px 0 0 0', fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                  {googleStatus.isConnected
+                    ? `Connected on ${new Date(googleStatus.connectedAt).toLocaleDateString('en-IN')}.`
+                    : googleStatus.tokenExpired
+                      ? 'Authorization expired or was revoked. Reconnect to restore sync.'
+                      : 'Authorize via OAuth 2.0 to enable placement email polling.'}
                 </p>
               </div>
 
-              <div>
-                {googleStatus.isConnected ? (
-                  <button
-                    onClick={handleDisconnectGoogle}
-                    style={{
-                      background: 'rgba(239, 68, 68, 0.12)',
-                      border: '1px solid rgba(239, 68, 68, 0.25)',
-                      color: 'var(--danger, #DC2626)',
-                      padding: '8px 16px',
-                      borderRadius: 8,
-                      fontSize: 12,
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 6
-                    }}
-                  >
-                    Disconnect Account
-                  </button>
-                ) : (
-                  <button
-                    onClick={handleConnectGoogle}
-                    disabled={connectingGoogle}
-                    style={{
-                      background: 'var(--primary-brand)',
-                      color: '#ffffff',
-                      border: 'none',
-                      padding: '10px 20px',
-                      borderRadius: 8,
-                      fontSize: 13,
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      boxShadow: '0 2px 6px rgba(0, 0, 0, 0.15)'
-                    }}
-                  >
-                    {googleStatus.tokenExpired ? <RefreshCw size={15} className={connectingGoogle ? 'spin' : ''} /> : <CalendarDays size={15} />}
-                    {connectingGoogle ? 'Connecting…' : googleStatus.tokenExpired ? 'Reconnect Google Account' : 'Connect Google Account'}
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Google OAuth Beta Tester Notice Banner */}
-            <div style={{
-              marginBottom: 20,
-              background: 'rgba(24, 183, 160, 0.12)',
-              border: '1px solid rgba(24, 183, 160, 0.25)',
-              borderRadius: 10,
-              padding: '12px 18px',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: 12
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <ShieldCheck size={20} color="var(--primary-brand)" />
-                <div>
-                  <strong style={{ fontSize: 13, color: 'var(--primary-brand)' }}>Google OAuth 100-User Testing Mode Active</strong>
-                  <p style={{ margin: '2px 0 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
-                    Google limits OAuth testing to 100 users. If your Gmail is not yet authorized in Google Cloud Console, submit your request to be added.
-                  </p>
-                </div>
-              </div>
-
-              <Link
-                to="/google-tester"
-                style={{
-                  background: 'var(--primary-brand)',
-                  color: '#FFFFFF',
-                  padding: '7px 14px',
-                  borderRadius: 6,
-                  fontSize: 12,
-                  fontWeight: 600,
-                  textDecoration: 'none',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6
-                }}
-              >
-                Request / Manage Tester Access →
-              </Link>
+              {googleStatus.isConnected ? (
+                <button type="button" onClick={handleDisconnectGoogle} className="btn btn-danger btn-sm">
+                  Disconnect
+                </button>
+              ) : (
+                <button type="button" onClick={handleConnectGoogle} disabled={connectingGoogle} className="btn btn-primary btn-sm">
+                  {googleStatus.tokenExpired && <RefreshCw size={13} className={connectingGoogle ? 'spin' : ''} aria-hidden="true" />}
+                  {connectingGoogle ? 'Connecting...' : googleStatus.tokenExpired ? 'Reconnect Google' : 'Connect Google'}
+                </button>
+              )}
             </div>
 
             {googleStatus.isConnected && (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 16 }}>
-                {/* Gmail Auto-Fetch Toggle */}
-                <div style={{
-                  background: 'var(--card-subtle)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 10,
-                  padding: 16,
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: 12
-                }}>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <Mail size={15} color="#3B82F6" />
-                      <strong style={{ fontSize: 13, color: 'var(--text-primary)' }}>Automatic Gmail Placement Polling</strong>
-                    </div>
-                    <p style={{ margin: '4px 0 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
-                      Periodically scans your inbox for placement and internship notifications strictly from configured trusted senders.
+              <>
+                <div className="settings-row" style={{ flexWrap: 'wrap' }}>
+                  <div style={{ minWidth: 0, flex: '1 1 200px' }}>
+                    <label htmlFor="switch-gmail-sync" style={{ display: 'block', fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)', cursor: 'pointer' }}>
+                      Automatic Gmail Polling
+                    </label>
+                    <p style={{ margin: '2px 0 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
+                      Periodically fetches emails from your trusted senders.
                     </p>
                   </div>
-
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <button
-                      onClick={handleSyncGmailNow}
-                      disabled={syncingGmail}
-                      style={{
-                        background: 'var(--surface)',
-                        border: '1px solid var(--border)',
-                        color: '#3B82F6',
-                        padding: '6px 14px',
-                        borderRadius: 6,
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6
-                      }}
-                    >
-                      <RefreshCw size={13} className={syncingGmail ? 'spin' : ''} />
-                      {syncingGmail ? 'Polling Gmail…' : 'Check Inbox Now'}
+                    <button type="button" onClick={handleSyncGmailNow} disabled={syncingGmail} className="btn btn-secondary btn-sm">
+                      <RefreshCw size={12} className={syncingGmail ? 'spin' : ''} aria-hidden="true" />
+                      {syncingGmail ? 'Checking...' : 'Check Inbox'}
                     </button>
-
                     <button
-                      onClick={handleToggleGmailSync}
-                      style={{
-                        background: googleStatus.gmailSyncEnabled ? '#2563EB' : 'var(--surface)',
-                        color: googleStatus.gmailSyncEnabled ? '#FFFFFF' : 'var(--text-secondary)',
-                        border: `1px solid ${googleStatus.gmailSyncEnabled ? '#2563EB' : 'var(--border)'}`,
-                        padding: '6px 14px',
-                        borderRadius: 6,
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      {googleStatus.gmailSyncEnabled ? 'Auto-Sync: ON' : 'Auto-Sync: OFF'}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Google Calendar Multi-Milestone Sync Toggle */}
-                <div style={{
-                  background: 'var(--card-subtle)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 10,
-                  padding: 16,
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: 12
-                }}>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <Calendar size={15} color="#10B981" />
-                      <strong style={{ fontSize: 13, color: 'var(--text-primary)' }}>Google Calendar Multi-Milestone Sync</strong>
-                    </div>
-                    <p style={{ margin: '4px 0 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
-                      Automatically synchronizes Application Deadlines, OA/Assessment Tests, Campus Drives, and Interviews to Google Calendar with 24h & 1h prior popups.
-                    </p>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <button
-                      onClick={handleSyncCalendarNow}
-                      disabled={syncingCalendar}
-                      style={{
-                        background: 'var(--surface)',
-                        border: '1px solid var(--border)',
-                        color: '#10B981',
-                        padding: '6px 14px',
-                        borderRadius: 6,
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6
-                      }}
-                    >
-                      <RefreshCw size={13} className={syncingCalendar ? 'spin' : ''} />
-                      {syncingCalendar ? 'Syncing Calendar…' : 'Sync All Milestones Now'}
-                    </button>
-
-                    <button
-                      onClick={handleToggleCalendarSync}
-                      style={{
-                        background: googleStatus.calendarSyncEnabled ? '#10B981' : 'var(--surface)',
-                        color: googleStatus.calendarSyncEnabled ? '#FFFFFF' : 'var(--text-secondary)',
-                        border: `1px solid ${googleStatus.calendarSyncEnabled ? '#10B981' : 'var(--border)'}`,
-                        padding: '6px 14px',
-                        borderRadius: 6,
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease'
-                      }}
-                    >
-                      {googleStatus.calendarSyncEnabled ? 'Calendar Sync: ON' : 'Calendar Sync: OFF'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ══════════════════════════════════════════════════════════════ */}
-        {/* ── CARD 2: TRUSTED PLACEMENT SENDERS (PRIORITY 2) ── */}
-        {/* ══════════════════════════════════════════════════════════════ */}
-        {(activeTab === 'all' || activeTab === 'senders' || activeTab === 'google') && (
-          <div style={{
-            background: 'var(--surface)',
-            border: '1px solid var(--border)',
-            borderTop: '4px solid #DC2626',
-            borderRadius: 14,
-            padding: 28,
-            boxShadow: 'var(--shadow-sm)',
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div style={{
-                  width: 40, height: 40, borderRadius: 10,
-                  background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.25)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#DC2626'
-                }}>
-                  <Mail size={20} />
-                </div>
-                <div>
-                  <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 2px 0' }}>
-                    Trusted Placement Senders ({trustedSenders.length})
-                  </h2>
-                  <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                    Only emails from these registered campus TPO coordinators and placement cell addresses are fetched and parsed by AI.
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleAddPresetTpo}
-                disabled={addingSender}
-                style={{
-                  background: 'var(--surface)',
-                  border: '1px solid var(--border)',
-                  color: '#3B82F6',
-                  fontSize: 12,
-                  fontWeight: 600,
-                  padding: '6px 12px',
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                }}
-              >
-                <Plus size={13} /> Add PCCOE TPO Preset (srawandale@gmail.com)
-              </button>
-            </div>
-
-            {/* Add Sender Form */}
-            <form onSubmit={handleAddSender} style={{ display: 'grid', gridTemplateColumns: '2fr 2fr auto', gap: 10, marginBottom: 18 }}>
-              <DarkInput
-                placeholder="Sender email (e.g. tpo@college.edu)"
-                value={newSender.email}
-                onChange={e => setNewSender(s => ({ ...s, email: e.target.value }))}
-                prefix="✉"
-                accentColor="#DC2626"
-              />
-              <DarkInput
-                placeholder="Label (optional, e.g. College Placement Cell)"
-                value={newSender.name}
-                onChange={e => setNewSender(s => ({ ...s, name: e.target.value }))}
-                accentColor="#DC2626"
-              />
-              <button
-                type="submit"
-                disabled={addingSender}
-                style={{
-                  background: '#DC2626',
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: 8,
-                  padding: '0 16px',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6
-                }}
-              >
-                <Plus size={14} /> Add Sender
-              </button>
-            </form>
-
-            {/* Senders List */}
-            {loadingSenders ? (
-              <div style={{ fontSize: 13, color: 'var(--text-secondary)', padding: '12px 0' }}>Loading senders…</div>
-            ) : trustedSenders.length === 0 ? (
-              <div style={{ fontSize: 13, color: 'var(--text-secondary)', padding: '16px', background: 'var(--card-subtle)', borderRadius: 8, textAlign: 'center' }}>
-                No trusted sender addresses registered yet. Add your college TPO email above to start automatic fetching.
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {trustedSenders.map(s => (
-                  <div
-                    key={s._id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: '10px 14px',
-                      background: 'var(--card-subtle)',
-                      borderRadius: 8,
-                      border: '1px solid var(--border)'
-                    }}
-                  >
-                    <div>
-                      <strong style={{ fontSize: 13, color: 'var(--text-primary)' }}>{s.email}</strong>
-                      {s.name && <span style={{ fontSize: 12, color: 'var(--text-secondary)', marginLeft: 8 }}>({s.name})</span>}
-                    </div>
-                    <button
+                      id="switch-gmail-sync"
                       type="button"
-                      onClick={() => handleDeleteSender(s._id, s.email)}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: 'var(--danger, #DC3545)',
-                        cursor: 'pointer',
-                        padding: '4px',
-                        display: 'flex',
-                        alignItems: 'center'
-                      }}
-                      title="Remove sender"
+                      role="switch"
+                      aria-checked={Boolean(googleStatus.gmailSyncEnabled)}
+                      onClick={handleToggleGmailSync}
+                      className="toggle-switch"
                     >
-                      <Trash2 size={15} />
+                      <span className="toggle-switch-thumb" />
                     </button>
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ══════════════════════════════════════════════════════════════ */}
-        {/* ── CARD 3: NOTIFICATIONS & MILESTONE REMINDERS (PRIORITY 3) ── */}
-        {/* ══════════════════════════════════════════════════════════════ */}
-        {(activeTab === 'all' || activeTab === 'reminders') && (
-          <div style={{
-            background: 'var(--surface)',
-            border: '1px solid var(--border)',
-            borderTop: '4px solid #D97706',
-            borderRadius: 14,
-            padding: 28,
-            boxShadow: 'var(--shadow-sm)',
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20, flexWrap: 'wrap', gap: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div style={{
-                  width: 40, height: 40, borderRadius: 10,
-                  background: 'rgba(217, 119, 6, 0.12)', border: '1px solid rgba(217, 119, 6, 0.25)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#D97706'
-                }}>
-                  <Bell size={20} />
                 </div>
-                <div>
-                  <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 2px 0' }}>
-                    Notifications & Milestone Alerts
-                  </h2>
-                  <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                    Configure automatic desktop popups and reminders for Online Assessment Tests, Drive Dates, Interviews, and Application Deadlines.
-                  </p>
-                </div>
-              </div>
 
-              {/* Action Buttons: Enable Desktop & Test Notification */}
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  onClick={handleEnableDesktopNotifications}
-                  style={{
-                    padding: '7px 14px', borderRadius: 7, fontSize: 12, fontWeight: 600,
-                    background: browserPermission === 'granted' ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
-                    border: `1px solid ${browserPermission === 'granted' ? 'rgba(16, 185, 129, 0.3)' : 'rgba(245, 158, 11, 0.3)'}`,
-                    color: browserPermission === 'granted' ? '#10B981' : 'var(--amber-text, #F59E0B)',
-                    cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6,
-                  }}
-                >
-                  <BellRing size={13} />
-                  {browserPermission === 'granted' ? 'Desktop Alerts Active' : 'Enable Desktop Alerts'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleTestNotification('test')}
-                  disabled={testingNotification}
-                  style={{
-                    padding: '7px 14px', borderRadius: 7, fontSize: 12, fontWeight: 600,
-                    background: 'var(--primary-brand)', border: 'none', color: '#FFFFFF',
-                    cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6,
-                    boxShadow: '0 2px 6px rgba(0, 0, 0, 0.15)',
-                  }}
-                >
-                  <Send size={13} />
-                  {testingNotification ? 'Dispatching…' : 'Send Test Notification'}
-                </button>
-              </div>
-            </div>
-
-            {/* Config Fields Grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20, marginBottom: 24 }}>
-              <div>
-                <FieldLabel htmlFor="reminderLeadHours">Reminder Lead Time</FieldLabel>
-                <DarkSelect
-                  id="reminderLeadHours"
-                  value={settings.reminderLeadHours}
-                  accentColor="#D97706"
-                  onChange={e => setSettings(s => ({ ...s, reminderLeadHours: Number(e.target.value) }))}
-                  options={[
-                    { value: 1, label: '1 Hour Before Milestone' },
-                    { value: 2, label: '2 Hours Before Milestone' },
-                    { value: 6, label: '6 Hours Before Milestone' },
-                    { value: 12, label: '12 Hours Before Milestone' },
-                    { value: 24, label: '24 Hours Before Milestone (Recommended)' },
-                    { value: 48, label: '48 Hours Before Milestone' },
-                  ]}
-                />
-                <span style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'block', marginTop: 4 }}>
-                  Controls how early before a test or deadline the system alerts you.
-                </span>
-              </div>
-
-              <div>
-                <FieldLabel htmlFor="notificationChannel">Notification Delivery Channel</FieldLabel>
-                <DarkSelect
-                  id="notificationChannel"
-                  value={settings.notificationChannel}
-                  accentColor="#D97706"
-                  onChange={e => setSettings(s => ({ ...s, notificationChannel: e.target.value }))}
-                  options={[
-                    { value: 'browser', label: 'Browser Desktop Notifications (Instant Popups)' },
-                    { value: 'email', label: 'Email Notifications (via SMTP Credentials)' },
-                    { value: 'both', label: 'Both Browser & Email Notifications' },
-                  ]}
-                />
-                <span style={{ fontSize: 11, color: 'var(--text-secondary)', display: 'block', marginTop: 4 }}>
-                  Desktop popups trigger while using your browser; SMTP sends directly to your email inbox.
-                </span>
-              </div>
-            </div>
-
-            {/* Milestone Event Toggles */}
-            <div style={{ background: 'var(--card-subtle)', border: '1px solid var(--border)', borderRadius: 10, padding: 18, marginBottom: 24 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 12 }}>
-                Milestone Types to Notify:
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-primary)', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={settings.notifyTests !== false}
-                    onChange={e => setSettings(s => ({ ...s, notifyTests: e.target.checked }))}
-                    style={{ accentColor: '#D97706', width: 16, height: 16 }}
-                  />
-                  <span>Online Assessments &amp; Tests</span>
-                </label>
-
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-primary)', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={settings.notifyDeadlines !== false}
-                    onChange={e => setSettings(s => ({ ...s, notifyDeadlines: e.target.checked }))}
-                    style={{ accentColor: '#D97706', width: 16, height: 16 }}
-                  />
-                  <span>Application Deadlines</span>
-                </label>
-
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-primary)', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={settings.notifyDrives !== false}
-                    onChange={e => setSettings(s => ({ ...s, notifyDrives: e.target.checked }))}
-                    style={{ accentColor: '#D97706', width: 16, height: 16 }}
-                  />
-                  <span>Campus Drive Dates</span>
-                </label>
-
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-primary)', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={settings.notifyInterviews !== false}
-                    onChange={e => setSettings(s => ({ ...s, notifyInterviews: e.target.checked }))}
-                    style={{ accentColor: '#D97706', width: 16, height: 16 }}
-                  />
-                  <span>Interview &amp; Selection Rounds</span>
-                </label>
-              </div>
-            </div>
-
-            {/* Live Upcoming Milestone Reminders Preview */}
-            <div style={{ borderTop: '1px solid var(--border)', paddingTop: 18 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-primary)' }}>
-                  Active Upcoming Reminders ({upcomingReminders.length})
-                </span>
-                <button
-                  type="button"
-                  onClick={fetchUpcomingReminders}
-                  style={{ background: 'transparent', border: 'none', color: '#3B82F6', fontSize: 12, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5 }}
-                >
-                  <RefreshCw size={12} /> Refresh
-                </button>
-              </div>
-
-              {upcomingReminders.length === 0 ? (
-                <div style={{ padding: '16px', background: 'var(--card-subtle)', borderRadius: 8, textAlign: 'center', color: 'var(--text-secondary)', fontSize: 12.5 }}>
-                  No pending milestones due in the next 14 days. When new placement tests or drive dates arrive, they will appear here.
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {upcomingReminders.slice(0, 5).map(rem => (
-                    <div
-                      key={rem.id}
-                      style={{
-                        padding: '10px 14px',
-                        background: rem.isUrgent ? 'rgba(245, 158, 11, 0.1)' : 'var(--card-subtle)',
-                        borderRadius: 8,
-                        border: `1px solid ${rem.isUrgent ? 'rgba(245, 158, 11, 0.3)' : 'var(--border)'}`,
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                        gap: 10,
-                      }}
+                <div className="settings-row" style={{ flexWrap: 'wrap' }}>
+                  <div style={{ minWidth: 0, flex: '1 1 200px' }}>
+                    <label htmlFor="switch-calendar-sync" style={{ display: 'block', fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)', cursor: 'pointer' }}>
+                      Google Calendar Sync
+                    </label>
+                    <p style={{ margin: '2px 0 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
+                      Mirrors deadlines, OA tests, drives, and interviews.
+                    </p>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <button type="button" onClick={handleSyncCalendarNow} disabled={syncingCalendar} className="btn btn-secondary btn-sm">
+                      <RefreshCw size={12} className={syncingCalendar ? 'spin' : ''} aria-hidden="true" />
+                      {syncingCalendar ? 'Syncing...' : 'Sync Now'}
+                    </button>
+                    <button
+                      id="switch-calendar-sync"
+                      type="button"
+                      role="switch"
+                      aria-checked={Boolean(googleStatus.calendarSyncEnabled)}
+                      onClick={handleToggleCalendarSync}
+                      className="toggle-switch"
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontSize: 16 }}>{rem.icon}</span>
-                        <div>
-                          <strong style={{ fontSize: 13, color: 'var(--text-primary)' }}>{rem.company}</strong>
-                          <span style={{ fontSize: 12, color: 'var(--text-secondary)', marginLeft: 6 }}>
-                            {rem.milestoneLabel} ({rem.role})
-                          </span>
-                        </div>
-                      </div>
+                      <span className="toggle-switch-thumb" />
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                        <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                          {new Date(rem.date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
-                        </span>
-                        <span style={{
-                          fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 4,
-                          background: rem.isUrgent ? 'rgba(239, 68, 68, 0.15)' : 'rgba(37, 99, 235, 0.15)',
-                          color: rem.isUrgent ? '#EF4444' : '#3B82F6',
-                          border: `1px solid ${rem.isUrgent ? 'rgba(239, 68, 68, 0.3)' : 'rgba(37, 99, 235, 0.3)'}`,
-                        }}>
-                          {rem.hoursLeft > 0 ? `In ${rem.hoursLeft}h` : 'Due today'}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ══════════════════════════════════════════════════════════════ */}
-        {/* ── CARD 4: AI EXTRACTION ENGINE (PRIORITY 4) ── */}
-        {/* ══════════════════════════════════════════════════════════════ */}
-        {(activeTab === 'all' || activeTab === 'ai') && (
-          <div style={{
-            background: 'var(--surface)',
-            border: '1px solid var(--border)',
-            borderTop: '4px solid #18B7A0',
-            borderRadius: 14,
-            padding: 28,
-            boxShadow: 'var(--shadow-sm)',
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div style={{
-                  width: 40, height: 40, borderRadius: 10,
-                  background: 'rgba(24, 183, 160, 0.12)', border: '1px solid rgba(24, 183, 160, 0.25)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#18B7A0'
-                }}>
-                  <Cpu size={20} />
-                </div>
-                <div>
-                  <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 2px 0' }}>
-                    AI Extraction Engine Configuration
-                  </h2>
-                  <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                    Powers automated email parsing, autofill extraction, and shortlisted student tracking.
-                  </p>
-                </div>
+            <div className="settings-row">
+              <div style={{ minWidth: 0 }}>
+                <span style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                  OAuth Testing Access
+                </span>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  Request Gmail authorization if your account is not on the test user list.
+                </span>
               </div>
+              <Link to="/google-tester" className="btn btn-secondary btn-sm">
+                Manage Access
+              </Link>
+            </div>
+          </section>
 
-              <button
-                type="button"
-                onClick={handleTestAi}
-                disabled={testingAi}
-                style={{
-                  background: 'var(--card-subtle)', border: '1px solid var(--border)', color: '#18B7A0',
-                  padding: '8px 16px', borderRadius: 8, fontSize: 13, fontWeight: 600,
-                  cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8,
-                }}
-              >
-                <Sparkles size={14} /> {testingAi ? 'Testing…' : 'Test AI Connection'}
+          {/* ── AI EXTRACTION ENGINE ── */}
+          <section className="settings-card" aria-labelledby="heading-ai">
+            <div className="settings-card-header">
+              <div>
+                <h2 id="heading-ai" className="settings-card-title">AI Extraction Engine</h2>
+                <p className="settings-card-desc">
+                  Powers email parsing, autofill extraction, and shortlist tracking.
+                </p>
+              </div>
+              <button type="button" onClick={handleTestAi} disabled={testingAi} className="btn btn-secondary btn-sm">
+                {testingAi ? 'Testing...' : 'Test Connection'}
               </button>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
               <div>
                 <FieldLabel htmlFor="llmProvider">AI Provider</FieldLabel>
-                <DarkSelect
+                <SelectInput
                   id="llmProvider"
                   value={isCustomProvider ? 'other' : settings.llmProvider}
                   onChange={e => {
@@ -1523,7 +802,7 @@ export default function Settings() {
 
               <div>
                 <FieldLabel htmlFor="llmModel">Model</FieldLabel>
-                <DarkSelect
+                <SelectInput
                   id="llmModel"
                   value={isCustomModel ? 'other' : settings.llmModel}
                   onChange={e => {
@@ -1540,68 +819,57 @@ export default function Settings() {
               </div>
             </div>
 
-            {/* Custom Provider & Base URL Inputs */}
             {isCustomProvider && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20, marginTop: 16 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginTop: 12 }}>
                 <div>
-                  <FieldLabel htmlFor="customProviderInput">Custom Provider Identifier</FieldLabel>
-                  <DarkInput
+                  <FieldLabel htmlFor="customProviderInput">Custom Provider</FieldLabel>
+                  <TextInput
                     id="customProviderInput"
-                    placeholder="e.g. vllm, lmstudio, perplexity, deepseek, together"
+                    placeholder="e.g. vllm, lmstudio"
                     value={settings.llmProvider}
                     onChange={e => setSettings(s => ({ ...s, llmProvider: e.target.value }))}
                   />
-                  <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4, display: 'block' }}>
-                    Identifier name for logging and provider-specific endpoint resolution.
-                  </span>
                 </div>
 
                 <div>
-                  <FieldLabel htmlFor="llmBaseUrl">API Base URL / Endpoint (OpenAI Compatible)</FieldLabel>
-                  <DarkInput
+                  <FieldLabel htmlFor="llmBaseUrl">API Base URL</FieldLabel>
+                  <TextInput
                     id="llmBaseUrl"
-                    placeholder="e.g. http://localhost:11434/v1 or https://api.perplexity.ai"
+                    placeholder="e.g. http://localhost:11434/v1"
                     value={settings.llmBaseUrl || ''}
                     onChange={e => setSettings(s => ({ ...s, llmBaseUrl: e.target.value }))}
                   />
-                  <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4, display: 'block' }}>
-                    Custom root or /chat/completions URL for self-hosted or proxy endpoints.
-                  </span>
                 </div>
               </div>
             )}
 
-            {/* Custom Model Input */}
             {isCustomModel && (
-              <div style={{ marginTop: 16 }}>
-                <FieldLabel htmlFor="customModelInput">Custom Model Identifier / Name</FieldLabel>
-                <DarkInput
+              <div style={{ marginTop: 12 }}>
+                <FieldLabel htmlFor="customModelInput">Custom Model Name</FieldLabel>
+                <TextInput
                   id="customModelInput"
-                  placeholder="e.g. gpt-4.5-preview, llama-3.3:70b, deepseek-chat, qwen-2.5-72b-instruct"
+                  placeholder="e.g. gpt-4.5-preview, llama-3.3:70b"
                   value={settings.llmModel}
                   onChange={e => setSettings(s => ({ ...s, llmModel: e.target.value }))}
                 />
-                <span style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 4, display: 'block' }}>
-                  Enter the exact model string required by your chosen provider.
-                </span>
               </div>
             )}
 
-            <div style={{ marginTop: 20 }}>
+            <div style={{ marginTop: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
                 <FieldLabel htmlFor="llmApiKey">LLM API Key</FieldLabel>
                 {(settings.llmProvider === 'ollama' || settings.llmBaseUrl?.includes('localhost')) && (
-                  <span style={{ fontSize: 11.5, color: '#10B981', fontWeight: 600 }}>
-                    Local endpoint detected — API key is optional
+                  <span style={{ fontSize: 12, color: 'var(--success)', fontWeight: 600 }}>
+                    Optional for local endpoint
                   </span>
                 )}
               </div>
-              <DarkInput
+              <TextInput
                 id="llmApiKey"
                 type={showKey ? 'text' : 'password'}
                 placeholder={
                   settings.llmProvider === 'ollama' || settings.llmBaseUrl?.includes('localhost')
-                    ? 'Optional for local Ollama / LM Studio (leave blank or enter "ollama")'
+                    ? 'Optional for local Ollama / LM Studio'
                     : 'Enter your API key (e.g. gsk_... or AIzaSy... or sk-...)'
                 }
                 value={settings.llmApiKey}
@@ -1610,91 +878,261 @@ export default function Settings() {
                   <button
                     type="button"
                     onClick={() => setShowKey(!showKey)}
-                    style={{ background: 'transparent', border: 'none', padding: '0 12px', color: 'var(--text-muted)', cursor: 'pointer' }}
+                    className="btn btn-ghost btn-sm"
+                    aria-label={showKey ? 'Hide API key' : 'Show API key'}
                   >
-                    {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
+                    {showKey ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
                   </button>
                 }
               />
             </div>
-          </div>
-        )}
+          </section>
+        </div>
 
-        {/* ══════════════════════════════════════════════════════════════ */}
-        {/* ── CARD 5: DATA BACKUP & RESTORE (PRIORITY 5 - FUNCTIONAL!) ── */}
-        {/* ══════════════════════════════════════════════════════════════ */}
-        {(activeTab === 'all' || activeTab === 'data') && (
-          <div style={{
-            background: 'var(--surface)',
-            border: '1px solid var(--border)',
-            borderTop: '4px solid #6366F1',
-            borderRadius: 14,
-            padding: 28,
-            boxShadow: 'var(--shadow-sm)',
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 20, flexWrap: 'wrap', gap: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <div style={{
-                  width: 40, height: 40, borderRadius: 10,
-                  background: 'rgba(99, 102, 241, 0.12)', border: '1px solid rgba(99, 102, 241, 0.25)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366F1'
-                }}>
-                  <Database size={20} />
-                </div>
-                <div>
-                  <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 2px 0' }}>
-                    Data Backup, Spreadsheet Export & Restore
-                  </h2>
-                  <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                    Safely export complete JSON backups, download Excel-ready CSV spreadsheets, and restore your placement data anytime.
-                  </p>
-                </div>
-              </div>
-
-              {/* Export Buttons */}
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  onClick={handleExportCsv}
-                  disabled={exportingCsv}
-                  style={{
-                    padding: '8px 14px', borderRadius: 8, fontSize: 12.5, fontWeight: 600,
-                    background: 'var(--card-subtle)', border: '1px solid var(--border)', color: '#10B981',
-                    cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6,
-                    boxShadow: 'var(--shadow-sm)',
-                  }}
-                >
-                  <FileSpreadsheet size={14} />
-                  {exportingCsv ? 'Exporting…' : 'Export CSV (Excel)'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleExport}
-                  style={{
-                    padding: '8px 16px', borderRadius: 8, fontSize: 12.5, fontWeight: 600,
-                    background: '#6366F1', border: 'none', color: '#FFFFFF',
-                    cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6,
-                    boxShadow: '0 1px 3px rgba(99, 102, 241, 0.25)',
-                  }}
-                >
-                  <Download size={14} /> Export Backup (JSON)
-                </button>
+        {/* ════════════ RIGHT COLUMN ════════════ */}
+        <div className="settings-column">
+          {/* ── NOTIFICATION SETTINGS ── */}
+          <section className="settings-card" aria-labelledby="heading-notifications">
+            <div className="settings-card-header">
+              <div>
+                <h2 id="heading-notifications" className="settings-card-title">Notification Settings</h2>
+                <p className="settings-card-desc">
+                  Desktop alerts and reminders for upcoming placement milestones.
+                </p>
               </div>
             </div>
 
-            {/* Restore / Import Box */}
-            <div style={{ background: 'var(--card-subtle)', border: '1px dashed var(--border)', borderRadius: 12, padding: 22, marginTop: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                <Upload size={16} color="#6366F1" />
-                <strong style={{ fontSize: 14, color: 'var(--text-primary)' }}>Restore & Import Data from Backup</strong>
-              </div>
-              <p style={{ fontSize: 12.5, color: 'var(--text-secondary)', margin: '0 0 16px 0', lineHeight: 1.5 }}>
-                Select an OppTrack JSON backup file to restore your placement opportunities, student profile, and activity history.
-              </p>
+            <div>
+              <ToggleSwitch
+                id="switch-desktop-alerts"
+                checked={browserPermission === 'granted'}
+                onChange={handleEnableDesktopNotifications}
+                label="Desktop Browser Alerts"
+                description={
+                  browserPermission === 'granted'
+                    ? 'Instant browser popups are enabled.'
+                    : 'Allow browser notifications for deadline alerts.'
+                }
+              />
+              <ToggleSwitch
+                id="switch-notify-tests"
+                checked={settings.notifyTests !== false}
+                onChange={val => setSettings(s => ({ ...s, notifyTests: val }))}
+                label="Online Assessments & Tests"
+                description="Remind before scheduled OA or coding tests."
+              />
+              <ToggleSwitch
+                id="switch-notify-deadlines"
+                checked={settings.notifyDeadlines !== false}
+                onChange={val => setSettings(s => ({ ...s, notifyDeadlines: val }))}
+                label="Application Deadlines"
+                description="Remind before form submission cutoffs."
+              />
+              <ToggleSwitch
+                id="switch-notify-drives"
+                checked={settings.notifyDrives !== false}
+                onChange={val => setSettings(s => ({ ...s, notifyDrives: val }))}
+                label="Campus Drive Dates"
+                description="Remind before on-campus or virtual drives."
+              />
+              <ToggleSwitch
+                id="switch-notify-interviews"
+                checked={settings.notifyInterviews !== false}
+                onChange={val => setSettings(s => ({ ...s, notifyInterviews: val }))}
+                label="Interview & Selection Rounds"
+                description="Remind before technical or HR interviews."
+              />
+            </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16, alignItems: 'center' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--border)' }}>
+              <div>
+                <FieldLabel htmlFor="reminderLeadHours">Lead Time</FieldLabel>
+                <SelectInput
+                  id="reminderLeadHours"
+                  value={settings.reminderLeadHours}
+                  onChange={e => setSettings(s => ({ ...s, reminderLeadHours: Number(e.target.value) }))}
+                  options={[
+                    { value: 1, label: '1 Hour Before' },
+                    { value: 2, label: '2 Hours Before' },
+                    { value: 6, label: '6 Hours Before' },
+                    { value: 12, label: '12 Hours Before' },
+                    { value: 24, label: '24 Hours Before' },
+                    { value: 48, label: '48 Hours Before' },
+                  ]}
+                />
+              </div>
+
+              <div>
+                <FieldLabel htmlFor="notificationChannel">Delivery Channel</FieldLabel>
+                <SelectInput
+                  id="notificationChannel"
+                  value={settings.notificationChannel}
+                  onChange={e => setSettings(s => ({ ...s, notificationChannel: e.target.value }))}
+                  options={[
+                    { value: 'browser', label: 'Browser Desktop' },
+                    { value: 'email', label: 'Email Notifications' },
+                    { value: 'both', label: 'Both Browser & Email' },
+                  ]}
+                />
+              </div>
+            </div>
+
+            {/* Upcoming Reminders */}
+            <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                  Upcoming Reminders ({upcomingReminders.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={fetchUpcomingReminders}
+                  className="btn btn-secondary btn-sm"
+                  aria-label="Refresh upcoming reminders"
+                >
+                  <RefreshCw size={12} aria-hidden="true" /> Refresh
+                </button>
+              </div>
+
+              {upcomingReminders.length === 0 ? (
+                <div style={{ padding: '10px 12px', background: 'var(--card-subtle)', borderRadius: 'var(--radius-sm)', color: 'var(--text-secondary)', fontSize: 12 }}>
+                  No pending milestones due in the next 14 days.
+                </div>
+              ) : (
                 <div>
+                  {upcomingReminders.slice(0, 4).map(rem => (
+                    <div key={rem.id} className="settings-row">
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
+                          {rem.company} — {rem.milestoneLabel}
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                          {rem.role} · {new Date(rem.date).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                        </div>
+                      </div>
+                      <span
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 600,
+                          color: rem.isUrgent ? 'var(--danger)' : 'var(--text-secondary)',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {rem.hoursLeft > 0 ? `In ${rem.hoursLeft}h` : 'Due today'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* ── DATA & PRIVACY (Trusted Senders + Exports & Backup) ── */}
+          <section className="settings-card" aria-labelledby="heading-data">
+            <div className="settings-card-header">
+              <div>
+                <h2 id="heading-data" className="settings-card-title">Data &amp; Privacy</h2>
+                <p className="settings-card-desc">
+                  Manage trusted placement email senders, exports, and backups.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleAddPresetTpo}
+                disabled={addingSender}
+                className="btn btn-primary btn-sm"
+              >
+                <Plus size={13} aria-hidden="true" /> Add PCCOE TPO
+              </button>
+            </div>
+
+            {/* Trusted Senders */}
+            <div style={{ marginBottom: 16 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 8 }}>
+                Trusted Placement Senders ({trustedSenders.length})
+              </div>
+
+              <form
+                onSubmit={handleAddSender}
+                className="settings-sender-form"
+                style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, marginBottom: 10 }}
+              >
+                <TextInput
+                  id="new-sender-email"
+                  type="email"
+                  placeholder="tpo@college.edu"
+                  value={newSender.email}
+                  onChange={e => setNewSender(s => ({ ...s, email: e.target.value }))}
+                  prefix={<Mail size={14} aria-hidden="true" />}
+                />
+                <TextInput
+                  id="new-sender-label"
+                  placeholder="Label (optional)"
+                  value={newSender.name}
+                  onChange={e => setNewSender(s => ({ ...s, name: e.target.value }))}
+                />
+                <button type="submit" disabled={addingSender} className="btn btn-primary btn-sm">
+                  <Plus size={14} aria-hidden="true" /> Add Sender
+                </button>
+              </form>
+
+              {loadingSenders ? (
+                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', padding: '6px 0' }}>Loading senders...</div>
+              ) : trustedSenders.length === 0 ? (
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)', padding: '10px 12px', background: 'var(--card-subtle)', borderRadius: 'var(--radius-sm)' }}>
+                  No trusted senders registered yet.
+                </div>
+              ) : (
+                <div>
+                  {trustedSenders.map(s => (
+                    <div key={s._id} className="settings-row">
+                      <div style={{ minWidth: 0 }}>
+                        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>{s.email}</span>
+                        {s.name && <span style={{ fontSize: 12, color: 'var(--text-secondary)', marginLeft: 8 }}>({s.name})</span>}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSender(s._id, s.email)}
+                        className="btn btn-ghost btn-sm"
+                        aria-label={`Remove ${s.email}`}
+                        title="Remove sender"
+                      >
+                        <Trash2 size={14} color="var(--danger)" aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Export & Restore */}
+            <div style={{ paddingTop: 14, borderTop: '1px solid var(--border)' }}>
+              <div className="settings-row">
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Export Opportunities (CSV)</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Excel-compatible spreadsheet of tracked roles.</div>
+                </div>
+                <button type="button" onClick={handleExportCsv} disabled={exportingCsv} className="btn btn-secondary btn-sm">
+                  <FileSpreadsheet size={13} aria-hidden="true" />
+                  {exportingCsv ? 'Exporting...' : 'Export CSV'}
+                </button>
+              </div>
+
+              <div className="settings-row">
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>Export Full Backup (JSON)</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Portable backup of opportunities and profile.</div>
+                </div>
+                <button type="button" onClick={handleExport} className="btn btn-secondary btn-sm">
+                  <Download size={13} aria-hidden="true" /> Export JSON
+                </button>
+              </div>
+
+              <div style={{ background: 'var(--card-subtle)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: 14, marginTop: 12 }}>
+                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', marginBottom: 8 }}>
+                  Restore from Backup
+                </div>
+
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginBottom: 10 }}>
                   <input
                     type="file"
                     id="backupFileInput"
@@ -1702,200 +1140,108 @@ export default function Settings() {
                     onChange={handleFileSelect}
                     style={{ display: 'none' }}
                   />
-                  <label
-                    htmlFor="backupFileInput"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      padding: '9px 18px',
-                      background: 'var(--surface)',
-                      border: '1px solid var(--border)',
-                      borderRadius: 8,
-                      fontSize: 13,
-                      fontWeight: 600,
-                      color: 'var(--text-primary)',
-                      cursor: 'pointer',
-                      boxShadow: 'var(--shadow-sm)',
-                    }}
-                  >
-                    <Upload size={14} color="#6366F1" />
-                    {backupFile ? backupFile.name : 'Choose Backup JSON File…'}
+                  <label htmlFor="backupFileInput" className="btn btn-secondary btn-sm">
+                    <Upload size={13} aria-hidden="true" />
+                    {backupFile ? backupFile.name : 'Choose JSON File...'}
                   </label>
                   {backupFile && (
-                    <span style={{ fontSize: 12, color: '#10B981', fontWeight: 600, marginLeft: 10 }}>
-                      ✓ File Loaded ({Math.round(backupFile.size / 1024)} KB)
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--success)', fontWeight: 600 }}>
+                      <Check size={13} aria-hidden="true" /> Loaded ({Math.round(backupFile.size / 1024)} KB)
                     </span>
                   )}
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--text-primary)', cursor: 'pointer' }}>
-                    <input
-                      type="radio"
-                      name="backupMode"
-                      value="merge"
-                      checked={backupMode === 'merge'}
-                      onChange={() => setBackupMode('merge')}
-                      style={{ accentColor: '#6366F1' }}
-                    />
-                    <span>Merge (Recommended)</span>
-                  </label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--text-primary)', cursor: 'pointer' }}>
+                      <input
+                        type="radio"
+                        name="backupMode"
+                        value="merge"
+                        checked={backupMode === 'merge'}
+                        onChange={() => setBackupMode('merge')}
+                        style={{ accentColor: 'var(--primary-brand)' }}
+                      />
+                      <span>Merge</span>
+                    </label>
 
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--text-primary)', cursor: 'pointer' }}>
-                    <input
-                      type="radio"
-                      name="backupMode"
-                      value="replace"
-                      checked={backupMode === 'replace'}
-                      onChange={() => setBackupMode('replace')}
-                      style={{ accentColor: '#EF4444' }}
-                    />
-                    <span style={{ color: backupMode === 'replace' ? '#EF4444' : 'inherit' }}>Replace All</span>
-                  </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: backupMode === 'replace' ? 'var(--danger)' : 'var(--text-primary)', cursor: 'pointer' }}>
+                      <input
+                        type="radio"
+                        name="backupMode"
+                        value="replace"
+                        checked={backupMode === 'replace'}
+                        onChange={() => setBackupMode('replace')}
+                        style={{ accentColor: 'var(--danger)' }}
+                      />
+                      <span>Replace All</span>
+                    </label>
+                  </div>
 
                   <button
                     type="button"
                     onClick={handleRestoreBackup}
                     disabled={!backupData || importingBackup}
-                    style={{
-                      padding: '8px 16px',
-                      borderRadius: 7,
-                      fontSize: 12.5,
-                      fontWeight: 700,
-                      background: backupData ? '#6366F1' : 'var(--border)',
-                      color: backupData ? '#FFFFFF' : 'var(--text-muted)',
-                      border: 'none',
-                      cursor: backupData ? 'pointer' : 'not-allowed',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 6,
-                    }}
+                    className="btn btn-primary btn-sm"
                   >
-                    <CheckCheck size={14} />
-                    {importingBackup ? 'Restoring…' : 'Restore Data'}
+                    <CheckCheck size={13} aria-hidden="true" />
+                    {importingBackup ? 'Restoring...' : 'Restore Data'}
                   </button>
                 </div>
               </div>
-            </div>
 
-            {/* Database & System Info Footnote */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--border)' }}>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                Storage Engine: <strong style={{ color: 'var(--text-primary)' }}>MongoDB Atlas Cluster</strong> • OppTrack Clinical Career Intelligence v1.5.0
-              </div>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)', fontFamily: 'monospace' }}>
-                All backups are portable JSON and compatible across environments.
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, fontSize: 12, color: 'var(--text-secondary)' }}>
+                <span>Privacy Policy &amp; Terms</span>
+                <div style={{ display: 'flex', gap: 12 }}>
+                  <Link to="/privacy" style={{ color: 'var(--primary-brand)', textDecoration: 'none', fontWeight: 600 }}>Privacy</Link>
+                  <Link to="/cookies" style={{ color: 'var(--primary-brand)', textDecoration: 'none', fontWeight: 600 }}>Cookies</Link>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          </section>
+        </div>
+      </div>
 
-        {/* ── CARD 6: ACCOUNT & AUTHENTICATION SESSION ── */}
-        <div style={{
-          background: 'var(--surface)',
-          border: '1px solid var(--border)',
-          borderRadius: 16,
-          padding: 24,
-          boxShadow: 'var(--shadow-sm)',
-          marginTop: 8,
+      {/* ── FULL-WIDTH CONFIRMATION FOOTER BAR (Applies to both columns) ── */}
+      <footer
+        className="settings-card"
+        style={{
+          marginTop: 20,
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
-          gap: 16,
-        }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-              <h3 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
-                Account & Active Session
-              </h3>
-              <span style={{ fontSize: 11, fontWeight: 700, color: '#10B981', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.25)', padding: '2px 8px', borderRadius: 9999 }}>
-                Signed In
-              </span>
-            </div>
-            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-              Logged in as <strong style={{ color: 'var(--text-primary)' }}>{user?.name || 'Student'}</strong> ({user?.email || 'N/A'})
-            </p>
+          gap: 12,
+        }}
+      >
+        <div>
+          <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-primary)' }}>
+            {isDirty ? 'You have unsaved changes' : 'Confirm to apply the new settings'}
           </div>
+          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+            Please review your configuration before submitting.
+          </div>
+        </div>
 
+        <div style={{ display: 'flex', gap: 10 }}>
           <button
             type="button"
-            onClick={() => setShowLogoutConfirm(true)}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '10px 20px',
-              borderRadius: 10,
-              border: '1px solid rgba(239, 68, 68, 0.3)',
-              background: 'rgba(239, 68, 68, 0.08)',
-              color: '#EF4444',
-              fontSize: 13,
-              fontWeight: 700,
-              cursor: 'pointer',
-              transition: 'all var(--motion-fast) var(--ease-standard)',
-            }}
-            onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(239, 68, 68, 0.16)'}
-            onMouseLeave={(e) => e.currentTarget.style.background = 'rgba(239, 68, 68, 0.08)'}
+            disabled={!isDirty || saving}
+            onClick={() => setSettings(initialSettings)}
+            className="btn btn-secondary btn-sm"
           >
-            <LogOut size={16} />
-            <span>Sign Out of OppTrack</span>
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSave}
+            className="btn btn-primary btn-sm"
+          >
+            {saving ? 'Saving...' : 'Save Changes'}
           </button>
         </div>
-
-      </div>
-
-      {/* ── STICKY FLOATING SAVE BAR (WHEN CHANGED) ── */}
-      {isDirty && (
-        <div style={{
-          position: 'fixed',
-          bottom: 24,
-          left: '50%',
-          transform: 'translateX(-50%)',
-          zIndex: 999,
-          background: 'var(--surface)',
-          border: '1px solid var(--primary-brand)',
-          boxShadow: 'var(--shadow-xl)',
-          borderRadius: 12,
-          padding: '12px 24px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 20,
-          animation: 'fadeIn 0.2s ease-out',
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--primary-brand)' }} />
-            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-              You have unsaved setting changes
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button
-              onClick={() => setSettings(initialSettings)}
-              style={{
-                background: 'var(--card-subtle)', border: '1px solid var(--border)', color: 'var(--text-secondary)',
-                padding: '6px 14px', borderRadius: 6, fontSize: 12, fontWeight: 600, cursor: 'pointer'
-              }}
-            >
-              Reset
-            </button>
-
-            <button
-              onClick={handleSave}
-              disabled={saving}
-              style={{
-                background: 'var(--primary-brand)', color: '#FFFFFF', border: 'none',
-                padding: '6px 18px', borderRadius: 6, fontSize: 12, fontWeight: 700,
-                cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6,
-              }}
-            >
-              <Save size={14} /> {saving ? 'Saving…' : 'Save Changes'}
-            </button>
-          </div>
-        </div>
-      )}
+      </footer>
 
       {/* Missing Key Modal Popup */}
       <MissingKeyModal
@@ -1904,138 +1250,6 @@ export default function Settings() {
         keyType={keyModal.keyType}
         message={keyModal.message}
       />
-
-      {/* Sign Out Confirmation Modal via Portal */}
-      {showLogoutConfirm && typeof document !== 'undefined' && createPortal(
-        <div
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(11, 31, 58, 0.65)',
-            backdropFilter: 'blur(6px)',
-            WebkitBackdropFilter: 'blur(6px)',
-            zIndex: 999999,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 20,
-            pointerEvents: 'auto',
-            animation: 'fadeIn var(--motion-fast) var(--ease-standard)',
-          }}
-          onClick={() => setShowLogoutConfirm(false)}
-        >
-          <div
-            style={{
-              background: 'var(--surface)',
-              border: '1px solid var(--border)',
-              borderRadius: 20,
-              padding: '28px 24px 22px',
-              maxWidth: 400,
-              width: '100%',
-              boxShadow: 'var(--shadow-xl)',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              textAlign: 'center',
-              position: 'relative',
-              pointerEvents: 'auto',
-              animation: 'scaleIn var(--motion-fast) var(--ease-spring)',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              onClick={() => setShowLogoutConfirm(false)}
-              style={{
-                position: 'absolute',
-                top: 14,
-                right: 14,
-                background: 'transparent',
-                border: 'none',
-                color: 'var(--text-muted)',
-                cursor: 'pointer',
-                padding: 6,
-                borderRadius: 8,
-              }}
-              title="Cancel"
-            >
-              <X size={18} />
-            </button>
-
-            <div
-              style={{
-                width: 54,
-                height: 54,
-                borderRadius: 16,
-                background: 'rgba(239, 68, 68, 0.12)',
-                border: '1px solid rgba(239, 68, 68, 0.25)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#EF4444',
-                marginBottom: 16,
-              }}
-            >
-              <LogOut size={26} strokeWidth={2.2} />
-            </div>
-
-            <h3 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 8px 0' }}>
-              Sign Out Confirmation
-            </h3>
-
-            <p style={{ fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.55, margin: '0 0 24px 0' }}>
-              Are you sure you want to log out of your OppTrack session? You will need to sign in again to access your profile vault and opportunities.
-            </p>
-
-            <div style={{ display: 'flex', gap: 12, width: '100%', justifyContent: 'center' }}>
-              <button
-                type="button"
-                onClick={() => setShowLogoutConfirm(false)}
-                style={{
-                  flex: 1,
-                  padding: '11px 18px',
-                  borderRadius: 10,
-                  border: '1px solid var(--border)',
-                  background: 'var(--card-subtle)',
-                  color: 'var(--text-primary)',
-                  fontSize: 13.5,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                }}
-              >
-                Cancel
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowLogoutConfirm(false);
-                  logout();
-                }}
-                style={{
-                  flex: 1,
-                  padding: '11px 18px',
-                  borderRadius: 10,
-                  border: 'none',
-                  background: '#EF4444',
-                  color: '#FFFFFF',
-                  fontSize: 13.5,
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 8,
-                  boxShadow: '0 4px 14px rgba(239, 68, 68, 0.35)',
-                }}
-              >
-                <LogOut size={16} />
-                Yes, Sign Out
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
     </div>
   );
 }

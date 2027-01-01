@@ -34,9 +34,11 @@ const DEFAULT_INITIAL_FIELDS = [
   { id: 'phone', section: 'contact', label: 'Phone Number', fieldType: 'short_text', value: '' },
 
   // 3. Academics
+  { id: 'educationTrack', section: 'academics', label: 'Education Track', fieldType: 'select', options: ['regular_12th', 'diploma_dse'], value: 'regular_12th' },
   { id: 'cgpa', section: 'academics', label: 'CGPA', fieldType: 'short_text', value: '' },
   { id: 'tenthPercent', section: 'academics', label: '10th Percentage', fieldType: 'short_text', value: '' },
   { id: 'twelfthPercent', section: 'academics', label: '12th / Diploma Percentage', fieldType: 'short_text', value: '' },
+  { id: 'diplomaPercent', section: 'academics', label: 'Diploma Percentage (DSE)', fieldType: 'short_text', value: '' },
   { id: 'hasBacklog', section: 'academics', label: 'Active Backlog', fieldType: 'select', options: ['No', 'Yes'], value: 'No' },
   { id: 'backlogDetails', section: 'academics', label: 'Backlog Details', fieldType: 'short_text', value: '' },
 

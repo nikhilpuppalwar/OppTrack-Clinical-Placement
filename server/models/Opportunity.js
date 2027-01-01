@@ -102,6 +102,20 @@ const opportunitySchema = new mongoose.Schema(
       drive: { type: String, default: null },
       interview: { type: String, default: null },
     },
+
+    formSubmissions: [
+      {
+        formUrl: String,
+        formTitle: String,
+        submittedAt: { type: Date, default: Date.now },
+        answers: [
+          {
+            label: String,
+            value: String,
+          },
+        ],
+      },
+    ],
   },
   { timestamps: true }
 );

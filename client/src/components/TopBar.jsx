@@ -235,11 +235,13 @@ export default function TopBar() {
             )}
           </div>
 
-          {/* Primary "+ New" Action Button */}
-          <Link to="/opportunities/new" className="vessa-btn-primary">
-            <Plus size={16} strokeWidth={2.4} />
-            <span>+ New</span>
-          </Link>
+          {/* Primary Action Button (hidden on /opportunities where header has Add Opportunity) */}
+          {location.pathname !== '/opportunities' && (
+            <Link to="/opportunities/new" className="btn btn-primary btn-sm">
+              <Plus size={15} strokeWidth={2.4} aria-hidden="true" />
+              <span>Add Opportunity</span>
+            </Link>
+          )}
 
           {/* User Profile Capsule with Interactive Dropdown */}
           <div style={{ position: 'relative' }} ref={userMenuRef}>

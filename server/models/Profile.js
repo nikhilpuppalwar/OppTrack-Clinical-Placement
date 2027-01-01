@@ -20,6 +20,12 @@ const profileSchema = new mongoose.Schema(
     cgpa: String,
     tenthPercent: String,
     twelfthPercent: String,
+    educationTrack: {
+      type: String,
+      enum: ['regular_12th', 'diploma_dse'],
+      default: 'regular_12th',
+    },
+    diplomaPercent: String,
     hasBacklog: String,
     backlogDetails: String,
 

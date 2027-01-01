@@ -12,6 +12,7 @@ const {
   aiUpdateOpportunity,
   getDashboardStats,
   matchUrl,
+  saveFormSubmission,
 } = require('../controllers/opportunityController');
 const { protect } = require('../middleware/auth');
 
@@ -26,5 +27,6 @@ router.post('/:id/ai-update', protect, extractLimiter, aiUpdateOpportunity);
 router.route('/').get(protect, getOpportunities).post(protect, createOpportunity);
 router.route('/:id').get(protect, getOpportunity).put(protect, updateOpportunity).delete(protect, deleteOpportunity);
 router.patch('/:id/status', protect, updateStatus);
+router.post('/:id/form-submission', protect, saveFormSubmission);
 
 module.exports = router;

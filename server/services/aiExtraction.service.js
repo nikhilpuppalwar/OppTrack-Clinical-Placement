@@ -244,12 +244,163 @@ RULES:
 Raw Email:
 `;
 
+function isLocalLlm(provider, baseUrl = '') {
+  return (
+    provider === 'ollama' ||
+    String(baseUrl || '').includes('localhost') ||
+    String(baseUrl || '').includes('127.0.0.1')
+  );
+}
+
+function parseNumeric(val) {
+  if (val === null || val === undefined || val === '') return null;
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+  const cleaned = String(val).replace(/,/g, '').match(/-?\d+(\.\d+)?/);
+  if (!cleaned) return null;
+  const num = Number(cleaned[0]);
+  return Number.isFinite(num) ? num : null;
+}
+
+function normalizeIsoDate(val) {
+  if (!val) return null;
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString();
+}
+
+function normalizeEmploymentType(val, ctc, stipend, ppo) {
+  const raw = String(val || '').toLowerCase().trim();
+  if (['internship', 'placement', 'internship+ppo', 'off-campus'].includes(raw)) {
+    return raw;
+  }
+  if (raw.includes('off') && raw.includes('campus')) return 'off-campus';
+  if (raw.includes('ppo') || (stipend && (ppo || ctc))) return 'internship+ppo';
+  if (raw.includes('intern') || (stipend && !ctc)) return 'internship';
+  return 'placement';
+}
+
+function getSectionFieldValue(sections, id) {
+  if (!Array.isArray(sections)) return '';
+  for (const sec of sections) {
+    const field = (sec.fields || []).find((f) => f && f.id === id);
+    if (field && field.value !== undefined && field.value !== null && String(field.value).trim() !== '') {
+      return String(field.value).trim();
+    }
+  }
+  return '';
+}
+
+function inferLinkLabel(rawLabel, urlStr, company = '') {
+  const label = String(rawLabel || '').trim();
+  const isGeneric = !label || /^(link|url|registration link|application link|portal link|apply|click here|link\s*\d+)$/i.test(label);
+  if (!isGeneric) return label;
+
+  const lower = String(urlStr || '').toLowerCase();
+  if (lower.includes('forms.gle') || lower.includes('docs.google.com/forms')) return 'Google Form Registration';
+  if (lower.includes('docs.google.com/document') || lower.includes('drive.google.com') || lower.endsWith('.pdf')) return 'Job Description / Brochure';
+  if (lower.includes('joinsuperset.com') || lower.includes('superset')) return 'Superset Registration Portal';
+  if (lower.includes('calyxpod') || lower.includes('pod.ai')) return 'Campus Placement Portal';
+  if (lower.includes('unstop.com')) return 'Unstop Registration Link';
+  if (lower.includes('hackerrank.com') || lower.includes('hackerearth.com') || lower.includes('codility.com') || lower.includes('mettl.com') || lower.includes('amcat')) {
+    return 'Online Assessment (OA) Link';
+  }
+  if (lower.includes('meet.google.com') || lower.includes('zoom.us') || lower.includes('teams.microsoft.com')) return 'Interview / Meeting Link';
+  if (lower.includes('linkedin.com')) return 'LinkedIn Job Posting';
+  if (lower.includes('tpo') || lower.includes('pccoe')) return 'College / TPO Registration Portal';
+
+  try {
+    const host = new URL(urlStr).hostname.replace(/^www\./, '');
+    return company ? `${company} Portal (${host})` : `Application Portal (${host})`;
+  } catch {
+    return label || 'Application Link';
+  }
+}
+
+function normalizeExtractedOpportunity(raw = {}) {
+  const sections = Array.isArray(raw.sections) ? raw.sections : [];
+  const company = String(raw.company || getSectionFieldValue(sections, 'company') || '').trim();
+  const role = String(raw.role || getSectionFieldValue(sections, 'role') || '').trim();
+  const ctc = raw.ctc ? String(raw.ctc).trim() : (getSectionFieldValue(sections, 'ctc') || null);
+  const stipend = raw.stipend ? String(raw.stipend).trim() : (getSectionFieldValue(sections, 'stipend') || null);
+  const ppo = raw.ppo ? String(raw.ppo).trim() : (getSectionFieldValue(sections, 'ppo') || null);
+  const employmentType = normalizeEmploymentType(
+    raw.employmentType || getSectionFieldValue(sections, 'employmentType'),
+    ctc,
+    stipend,
+    ppo
+  );
+
+  const rawBranches = raw.eligibility?.allowedBranches;
+  let allowedBranches = [];
+  if (Array.isArray(rawBranches)) {
+    allowedBranches = rawBranches.map((b) => String(b).trim()).filter(Boolean);
+  } else if (typeof rawBranches === 'string') {
+    allowedBranches = rawBranches.split(/[,;/]+/).map((b) => b.trim()).filter(Boolean);
+  } else {
+    const secBranches = getSectionFieldValue(sections, 'majorBranch');
+    if (secBranches) {
+      allowedBranches = secBranches.split(/[,;/]+/).map((b) => b.trim()).filter(Boolean);
+    }
+  }
+
+  const rawLinks = Array.isArray(raw.links) ? raw.links : [];
+  const links = rawLinks
+    .filter((l) => l && typeof l.url === 'string' && l.url.trim())
+    .map((l) => ({
+      label: inferLinkLabel(l.label, l.url.trim(), company),
+      url: l.url.trim(),
+    }));
+
+  return {
+    ...raw,
+    company: company || 'Untitled Opportunity',
+    role: role || 'Role Not Specified',
+    ctc: ctc || null,
+    stipend: stipend || null,
+    ppo: ppo || null,
+    durationMonths: parseNumeric(raw.durationMonths ?? getSectionFieldValue(sections, 'durationMonths')),
+    employmentType,
+    location: raw.location ? String(raw.location).trim() : (getSectionFieldValue(sections, 'location') || null),
+    bond: {
+      required: Boolean(raw.bond?.required),
+      durationMonths: parseNumeric(raw.bond?.durationMonths),
+      breachAmount: parseNumeric(raw.bond?.breachAmount),
+    },
+    eligibility: {
+      minTenthPercent: parseNumeric(raw.eligibility?.minTenthPercent),
+      minTwelfthPercent: parseNumeric(raw.eligibility?.minTwelfthPercent),
+      minCGPA: parseNumeric(raw.eligibility?.minCGPA),
+      backlogAllowed: Boolean(raw.eligibility?.backlogAllowed),
+      allowedBranches,
+      rawText: raw.eligibility?.rawText ? String(raw.eligibility.rawText).trim() : '',
+    },
+    links,
+    applicationNo: raw.applicationNo ? String(raw.applicationNo).trim() : null,
+    contactPerson: {
+      name: raw.contactPerson?.name ? String(raw.contactPerson.name).trim() : '',
+      phone: raw.contactPerson?.phone ? String(raw.contactPerson.phone).trim() : '',
+    },
+    deadline: normalizeIsoDate(raw.deadline || getSectionFieldValue(sections, 'deadline')),
+    testDate: normalizeIsoDate(raw.testDate),
+    driveDate: normalizeIsoDate(raw.driveDate),
+    interviewDate: normalizeIsoDate(raw.interviewDate),
+    pipelineStages: Array.isArray(raw.pipelineStages) && raw.pipelineStages.length > 0
+      ? raw.pipelineStages.map((s) => String(s).trim()).filter(Boolean)
+      : ['Applied', 'OA', 'Tech Interview', 'HR', 'Offer'],
+    notes: raw.notes ? String(raw.notes).trim() : '',
+    confidenceFlags: raw.confidenceFlags && typeof raw.confidenceFlags === 'object' ? raw.confidenceFlags : {},
+    sections,
+    suggestions: Array.isArray(raw.suggestions) ? raw.suggestions : [],
+  };
+}
+
 const extract = async (rawText, userSettings = {}) => {
   let provider = (userSettings?.llmProvider || 'groq').toLowerCase().trim();
   // Decrypt apiKey — it may be stored encrypted in DB or plain-text from client
   const apiKey = safeDecrypt(userSettings?.llmApiKey);
   let model = userSettings?.llmModel?.trim();
   const baseUrl = userSettings?.llmBaseUrl?.trim() || '';
+  const localEndpoint = isLocalLlm(provider, baseUrl);
 
   // Only auto-detect if provider was not explicitly configured
   if (!userSettings?.llmProvider) {
@@ -259,7 +410,7 @@ const extract = async (rawText, userSettings = {}) => {
     else if (apiKey && apiKey.startsWith('sk-') && !apiKey.startsWith('sk-or-')) provider = 'openai';
   }
 
-  if (!apiKey || apiKey === 'your_llm_api_key_here') {
+  if (!localEndpoint && (!apiKey || apiKey === 'your_llm_api_key_here')) {
     const err = new Error('AI API Key is missing. Please configure your LLM API Key in Settings.');
     err.isKeyMissing = true;
     err.keyType = 'AI';
@@ -299,7 +450,7 @@ const extract = async (rawText, userSettings = {}) => {
     result = await extractWithOpenAICompatible(rawText, apiKey, model || 'gpt-4o-mini', provider, baseUrl);
   }
 
-  return result;
+  return normalizeExtractedOpportunity(result);
 };
 
 function cleanAndParseJSON(text) {
@@ -452,39 +603,57 @@ const extractWithOpenRouter = async (rawText, apiKey, model) => {
   return cleanAndParseJSON(data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : '');
 };
 
+const GEMINI_FALLBACK_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
+  'gemini-1.5-flash',
+];
+
 const extractWithGemini = async (rawText, apiKey, model) => {
-  const selectedModel = model || 'gemini-1.5-flash';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent?key=${apiKey}`;
+  const modelsToTry = [
+    model,
+    ...GEMINI_FALLBACK_MODELS.filter((m) => m !== model),
+  ].filter(Boolean);
 
   const systemInstruction = 'You are a JSON-only extraction assistant. Return only valid JSON that matches the schema. No markdown, no explanations.';
+  let lastError = null;
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemInstruction }] },
-      contents: [
-        {
-          role: 'user',
-          parts: [{ text: SCHEMA_PROMPT + rawText }],
+  for (const selectedModel of modelsToTry) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${selectedModel}:generateContent?key=${apiKey}`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemInstruction }] },
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: SCHEMA_PROMPT + rawText }],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.1,
+          maxOutputTokens: 3000,
+          responseMimeType: 'application/json',
         },
-      ],
-      generationConfig: {
-        temperature: 0.1,
-        maxOutputTokens: 3000,
-        responseMimeType: 'application/json',
-      },
-    }),
-  });
+      }),
+    });
 
-  const data = await response.json();
-  if (data.error) {
-    const msg = data.error.message || (typeof data.error === 'string' ? data.error : JSON.stringify(data.error));
-    throw new Error(`Google Gemini Error: ${msg}`);
+    const data = await response.json();
+    if (data.error) {
+      const msg = data.error.message || (typeof data.error === 'string' ? data.error : JSON.stringify(data.error));
+      if (msg.includes('not found') || msg.includes('not supported') || msg.includes('does not exist')) {
+        lastError = new Error(msg);
+        continue;
+      }
+      throw new Error(`Google Gemini Error: ${msg}`);
+    }
+
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    return cleanAndParseJSON(text);
   }
 
-  const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  return cleanAndParseJSON(text);
+  throw new Error(`Google Gemini Error: ${lastError ? lastError.message : 'All model attempts failed.'}`);
 };
 
 const extractWithAnthropic = async (rawText, apiKey, model) => {
@@ -496,17 +665,15 @@ const extractWithAnthropic = async (rawText, apiKey, model) => {
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify({
-      model: model || 'claude-3-haiku-20240307',
+      model: model || 'claude-3-5-haiku-latest',
       max_tokens: 4096,
       messages: [{ role: 'user', content: SCHEMA_PROMPT + rawText + '\n\nReturn ONLY valid JSON.' }],
     }),
   });
   const data = await response.json();
   if (data.error) throw new Error(data.error.message);
-  const text = data.content[0].text;
-  const jsonMatch = text.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) throw new Error('Could not parse JSON from AI response');
-  return JSON.parse(jsonMatch[0]);
+  const text = data.content?.[0]?.text || '';
+  return cleanAndParseJSON(text);
 };
 
 const extractWithOpenAICompatible = async (rawText, apiKey, model, providerName = '', customBaseUrl = '') => {
@@ -678,7 +845,7 @@ const updateExtraction = async (rawText, existingCustomFields = [], existingDead
 
   const contextPrompt = UPDATE_SCHEMA_PROMPT + JSON.stringify({ existingDeadline, existingCustomFields }, null, 2) + '\n\nNEW FOLLOW-UP EMAIL:\n' + rawText;
 
-  if (!apiKey || apiKey === 'your_llm_api_key_here') {
+  if (!isLocalLlm(provider, userSettings?.llmBaseUrl) && (!apiKey || apiKey === 'your_llm_api_key_here')) {
     const err = new Error('AI API Key is missing. Please configure your LLM API Key in Settings.');
     err.isKeyMissing = true;
     err.keyType = 'AI';
@@ -737,7 +904,7 @@ const extractUpdateWithGroq = async (prompt, apiKey, model) => {
         throw new Error(msg);
       }
 
-      return JSON.parse(data.choices[0].message.content);
+      return cleanAndParseJSON(data.choices?.[0]?.message?.content || '');
     } catch (err) {
       if (err.message?.includes('does not exist') || err.message?.includes('not have access') || err.message?.includes('decommissioned') || err.message?.includes('Rate limit')) {
         lastError = err;
@@ -766,7 +933,7 @@ const extractUpdateWithOpenAI = async (prompt, apiKey, model) => {
   });
   const data = await response.json();
   if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
-  return JSON.parse(data.choices[0].message.content);
+  return cleanAndParseJSON(data.choices?.[0]?.message?.content || '');
 };
 
 const extractUpdateWithOpenRouter = async (prompt, apiKey, model) => {
@@ -784,10 +951,8 @@ const extractUpdateWithOpenRouter = async (prompt, apiKey, model) => {
   });
   const data = await response.json();
   if (data.error) throw new Error(data.error.message || JSON.stringify(data.error));
-  const content = data.choices[0].message.content;
-  const jsonMatch = content.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) throw new Error('Could not parse JSON from update response');
-  return JSON.parse(jsonMatch[0]);
+  const content = data.choices?.[0]?.message?.content || '';
+  return cleanAndParseJSON(content);
 };
 
 const getMockUpdateExtraction = (rawText, existingCustomFields = [], existingDeadline = null) => {

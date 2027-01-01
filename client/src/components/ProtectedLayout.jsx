@@ -11,7 +11,8 @@ import toast from 'react-hot-toast';
 export default function ProtectedLayout({ children }) {
   const { user, loading } = useAuth();
   const [sidebarExpanded, setSidebarExpanded] = useState(() => {
-    return localStorage.getItem('opptrack_sidebar_expanded') === 'true';
+    const saved = localStorage.getItem('opptrack_sidebar_expanded');
+    return saved === null ? true : saved === 'true';
   });
 
   const toggleSidebar = () => {

@@ -78,116 +78,7 @@ export default function Sidebar({ isExpanded = false, onToggleExpand }) {
 
   return (
     <aside className={`vessa-sidebar ${isExpanded ? 'expanded' : ''}`}>
-      {/* ── 1. TOP ISLAND: THEME SWITCHER CAPSULE ── */}
-      <div className="vessa-sidebar-island vessa-sidebar-island-theme">
-        {isExpanded ? (
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              width: '100%',
-              gap: 4,
-            }}
-          >
-            <button
-              onClick={() => isDark && toggleTheme()}
-              style={{
-                flex: 1,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-                padding: '7px 12px',
-                borderRadius: 9999,
-                border: 'none',
-                background: !isDark ? 'var(--primary-navy)' : 'transparent',
-                color: !isDark ? '#FFFFFF' : 'var(--text-muted)',
-                fontSize: 12.5,
-                fontWeight: 600,
-                cursor: 'pointer',
-                transition: 'all var(--motion-fast) var(--ease-standard)',
-                boxShadow: !isDark ? '0 2px 8px rgba(0,0,0,0.2)' : 'none',
-              }}
-              title="Light theme"
-            >
-              <Sun size={15} strokeWidth={2.3} />
-              <span>Light</span>
-            </button>
-            <button
-              onClick={() => !isDark && toggleTheme()}
-              style={{
-                flex: 1,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 6,
-                padding: '7px 12px',
-                borderRadius: 9999,
-                border: 'none',
-                background: isDark ? 'var(--vessa-plum)' : 'transparent',
-                color: isDark ? '#FFFFFF' : 'var(--text-muted)',
-                fontSize: 12.5,
-                fontWeight: 600,
-                cursor: 'pointer',
-                transition: 'all var(--motion-fast) var(--ease-standard)',
-                boxShadow: isDark ? '0 2px 8px rgba(0,0,0,0.3)' : 'none',
-              }}
-              title="Dark theme"
-            >
-              <Moon size={15} strokeWidth={2.3} />
-              <span>Dark</span>
-            </button>
-          </div>
-        ) : (
-          <div
-            onClick={toggleTheme}
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: 4,
-              cursor: 'pointer',
-            }}
-            title={`Switch to ${isDark ? 'Light' : 'Dark'} mode`}
-          >
-            <div
-              style={{
-                width: 38,
-                height: 38,
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                background: !isDark ? 'var(--primary-navy)' : 'transparent',
-                color: !isDark ? '#FFFFFF' : 'var(--text-muted)',
-                boxShadow: !isDark ? '0 2px 6px rgba(0,0,0,0.25)' : 'none',
-                transition: 'all var(--motion-fast) var(--ease-standard)',
-              }}
-            >
-              <Sun size={17} strokeWidth={2.3} />
-            </div>
-            <div
-              style={{
-                width: 38,
-                height: 38,
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                background: isDark ? 'var(--vessa-plum)' : 'transparent',
-                color: isDark ? '#FFFFFF' : 'var(--text-muted)',
-                boxShadow: isDark ? '0 2px 6px rgba(0,0,0,0.3)' : 'none',
-                transition: 'all var(--motion-fast) var(--ease-standard)',
-              }}
-            >
-              <Moon size={16} strokeWidth={2.3} />
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* ── 2. MIDDLE ISLAND: NAVIGATION STACK ── */}
+      {/* ── 1. TOP ISLAND: NAVIGATION STACK ── */}
       <nav className="vessa-sidebar-island vessa-sidebar-island-nav">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -203,6 +94,7 @@ export default function Sidebar({ isExpanded = false, onToggleExpand }) {
               <NavLink
                 to={item.to}
                 end={item.to === '/'}
+                aria-label={!isExpanded ? item.label : undefined}
                 style={({ isActive }) => ({
                   width: isExpanded ? '100%' : 46,
                   height: 46,
@@ -513,6 +405,113 @@ export default function Sidebar({ isExpanded = false, onToggleExpand }) {
             </div>
           )}
         </div>
+      </div>
+
+      {/* ── 3. BOTTOM ISLAND: THEME SWITCHER CAPSULE ── */}
+      <div className="vessa-sidebar-island vessa-sidebar-island-theme">
+        {isExpanded ? (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              width: '100%',
+              gap: 4,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => isDark && toggleTheme()}
+              style={{
+                flex: 1,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                padding: '7px 12px',
+                borderRadius: 'var(--radius-pill)',
+                border: 'none',
+                background: !isDark ? 'var(--primary-navy)' : 'transparent',
+                color: !isDark ? '#FFFFFF' : 'var(--text-muted)',
+                fontSize: 12.5,
+                fontWeight: 600,
+                cursor: 'pointer',
+                transition: 'all var(--motion-fast) var(--ease-standard)',
+              }}
+              title="Light theme"
+            >
+              <Sun size={15} strokeWidth={2.3} />
+              <span>Light</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => !isDark && toggleTheme()}
+              style={{
+                flex: 1,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                padding: '7px 12px',
+                borderRadius: 'var(--radius-pill)',
+                border: 'none',
+                background: isDark ? 'var(--vessa-plum)' : 'transparent',
+                color: isDark ? '#042F2E' : 'var(--text-muted)',
+                fontSize: 12.5,
+                fontWeight: 600,
+                cursor: 'pointer',
+                transition: 'all var(--motion-fast) var(--ease-standard)',
+              }}
+              title="Dark theme"
+            >
+              <Moon size={15} strokeWidth={2.3} />
+              <span>Dark</span>
+            </button>
+          </div>
+        ) : (
+          <div
+            onClick={toggleTheme}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 4,
+              cursor: 'pointer',
+            }}
+            title={`Switch to ${isDark ? 'Light' : 'Dark'} mode`}
+          >
+            <div
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 'var(--radius-pill)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background: !isDark ? 'var(--primary-navy)' : 'transparent',
+                color: !isDark ? '#FFFFFF' : 'var(--text-muted)',
+                transition: 'all var(--motion-fast) var(--ease-standard)',
+              }}
+            >
+              <Sun size={17} strokeWidth={2.3} />
+            </div>
+            <div
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: 'var(--radius-pill)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background: isDark ? 'var(--vessa-plum)' : 'transparent',
+                color: isDark ? '#042F2E' : 'var(--text-muted)',
+                transition: 'all var(--motion-fast) var(--ease-standard)',
+              }}
+            >
+              <Moon size={16} strokeWidth={2.3} />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Sign Out Confirmation Modal via Portal */}
