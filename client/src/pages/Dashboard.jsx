@@ -621,94 +621,50 @@ export default function Dashboard() {
 
   return (
     <div style={{ maxWidth: 1280, margin: '0 auto', paddingBottom: 60 }}>
-      {/* ─── 1. VESSA HERO & COMMAND CENTER ──────────────────────────────────── */}
+      {/* ─── 1. HERO & COMMAND CENTER ───────────────────────────────────────── */}
       <div
-        className="vessa-card"
+        className="card"
         style={{
-          padding: '24px 28px',
-          marginBottom: 24,
+          padding: '22px 24px',
+          marginBottom: 20,
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           flexWrap: 'wrap',
           gap: 20,
-          background: 'linear-gradient(135deg, var(--card) 0%, var(--card-subtle) 100%)',
+          background: 'var(--surface)',
+          border: '1px solid var(--border)',
+          borderRadius: 'var(--radius-squircle)',
+          boxShadow: 'var(--shadow-sm)',
         }}
       >
         <div style={{ maxWidth: 640 }}>
-          {/* Live Date Pill */}
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-              background: 'var(--surface)',
-              border: '1px solid var(--border)',
-              padding: '4px 12px',
-              borderRadius: 'var(--radius-pill)',
-              fontSize: 12,
-              fontWeight: 600,
-              color: 'var(--text-secondary)',
-              marginBottom: 12,
-              boxShadow: 'var(--shadow-sm)',
-            }}
-          >
-            <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--success)', display: 'inline-block' }} />
-            {now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })} • {now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>
+            {now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })}
           </div>
 
-          <h1 style={{ fontSize: 28, fontWeight: 800, color: 'var(--text-primary)', margin: '0 0 6px 0', letterSpacing: '-0.025em', lineHeight: 1.2 }}>
-            Welcome back, {studentName}!
+          <h1 style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 6px 0', letterSpacing: '-0.02em', lineHeight: 1.2 }}>
+            Welcome back, {studentName}
           </h1>
-          <p style={{ margin: 0, fontSize: 14, color: 'var(--text-secondary)', fontWeight: 500, lineHeight: 1.5 }}>
-            Here's what's moving in your placement pipeline today — <strong style={{ color: 'var(--text-primary)' }}>{nextMoves.length} priority action{nextMoves.length === 1 ? '' : 's'}</strong> and <strong style={{ color: 'var(--text-primary)' }}>{active} active opportunities</strong> in progress.
+          <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+            <strong style={{ color: 'var(--text-primary)' }}>{nextMoves.length}</strong> priority action{nextMoves.length === 1 ? '' : 's'} and <strong style={{ color: 'var(--text-primary)' }}>{active}</strong> active opportunities in progress.
           </p>
 
           {/* Quick Action Buttons */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 16, flexWrap: 'wrap' }}>
-            <Link to="/opportunities/new" className="vessa-btn-primary">
-              <Plus size={15} strokeWidth={2.4} /> Add Opportunity
-            </Link>
             <button
               type="button"
               onClick={() => setShowAiPanel(true)}
-              style={{
-                background: 'var(--surface)',
-                color: 'var(--text-primary)',
-                border: '1px solid var(--border)',
-                borderRadius: 'var(--radius-pill)',
-                padding: '8px 16px',
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                boxShadow: 'var(--shadow-sm)',
-                transition: 'all var(--motion-fast) var(--ease-standard)',
-              }}
+              className="btn btn-secondary btn-sm"
             >
-              <Sparkles size={14} color="var(--vessa-plum)" /> ✦ Ask OppTrack AI
+              <Sparkles size={14} color="var(--primary-brand)" aria-hidden="true" /> Ask OppTrack AI
             </button>
             <button
               type="button"
               onClick={() => setFocusMode(!focusMode)}
-              style={{
-                background: focusMode ? 'var(--vessa-plum)' : 'var(--surface)',
-                color: focusMode ? '#FFFFFF' : 'var(--text-secondary)',
-                border: `1px solid ${focusMode ? 'var(--vessa-plum)' : 'var(--border)'}`,
-                padding: '8px 14px',
-                borderRadius: 'var(--radius-pill)',
-                fontSize: 12.5,
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                transition: 'all var(--motion-fast) var(--ease-standard)',
-              }}
+              className={`btn btn-sm ${focusMode ? 'btn-primary' : 'btn-secondary'}`}
             >
-              <SlidersHorizontal size={13} />
+              <SlidersHorizontal size={13} aria-hidden="true" />
               {focusMode ? 'Exit Focus' : 'Focus Mode'}
             </button>
           </div>
@@ -866,12 +822,12 @@ export default function Dashboard() {
               >
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, flex: 1, minWidth: 240 }}>
                   <span style={{
-                    fontSize: 10.5,
+                    fontSize: 11,
                     fontWeight: 700,
                     textTransform: 'uppercase',
                     letterSpacing: '0.04em',
                     padding: '3px 8px',
-                    borderRadius: 4,
+                    borderRadius: 'var(--radius-xs)',
                     background: move.bg,
                     color: move.color,
                     border: `1px solid ${move.border}`,
@@ -881,13 +837,13 @@ export default function Dashboard() {
                     {move.badge}
                   </span>
                   <div>
-                    <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)' }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>
                       {move.title}
                     </div>
-                    <div style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '2px 0' }}>
+                    <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', margin: '2px 0' }}>
                       {move.subtitle}
                     </div>
-                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 500 }}>
+                    <div style={{ fontSize: 12, color: 'var(--text-muted)', fontWeight: 500 }}>
                       {move.detail}
                     </div>
                   </div>
@@ -896,23 +852,9 @@ export default function Dashboard() {
                 <button
                   type="button"
                   onClick={move.onClick}
-                  style={{
-                    background: 'var(--surface)',
-                    border: '1px solid var(--border)',
-                    color: 'var(--text-primary)',
-                    padding: '7px 14px',
-                    borderRadius: 6,
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    whiteSpace: 'nowrap',
-                    boxShadow: 'var(--shadow-sm)'
-                  }}
+                  className="btn btn-secondary btn-sm"
                 >
-                  {move.actionLabel} <ChevronRight size={13} />
+                  {move.actionLabel} <ChevronRight size={13} aria-hidden="true" />
                 </button>
               </div>
             ))}
@@ -920,16 +862,16 @@ export default function Dashboard() {
         </div>
 
         {/* Right: UPCOMING DEADLINES */}
-        <div className="card" style={{ padding: 22 }}>
+        <div className="card" style={{ padding: 22, borderRadius: 'var(--radius-squircle)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18, borderBottom: '1px solid var(--border)', paddingBottom: 14 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-              <CalendarDays size={16} color="var(--primary-brand)" />
+              <CalendarDays size={16} color="var(--primary-brand)" aria-hidden="true" />
               <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
                 Upcoming Deadlines
               </h2>
             </div>
-            <Link to="/calendar" style={{ fontSize: 12, color: 'var(--primary-brand)', fontWeight: 600, textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 3 }}>
-              View Calendar <ArrowRight size={13} />
+            <Link to="/calendar" style={{ fontSize: 12.5, color: 'var(--primary-brand)', fontWeight: 600, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              View Calendar <ArrowRight size={14} aria-hidden="true" />
             </Link>
           </div>
 
@@ -1037,9 +979,9 @@ export default function Dashboard() {
                 </div>
                 <Link
                   to="/opportunities"
-                  style={{ fontSize: 12, fontWeight: 600, color: 'var(--primary-brand)', textDecoration: 'none' }}
+                  style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--primary-brand)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                 >
-                  View all opportunities →
+                  View All Opportunities <ArrowRight size={14} aria-hidden="true" />
                 </Link>
               </div>
             )}
@@ -1251,7 +1193,7 @@ export default function Dashboard() {
                   Matches based on Profile Vault skills
                 </span>
               </div>
-              <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--primary-brand-text)', background: 'var(--primary-brand-light)', padding: '3px 8px', borderRadius: 4 }}>
+              <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--primary-brand-text)', background: 'var(--primary-brand-light)', padding: '3px 8px', borderRadius: 'var(--radius-xs)' }}>
                 Profile Match
               </span>
             </div>
@@ -1262,63 +1204,67 @@ export default function Dashboard() {
                   Add opportunities and update Profile Vault skills to calculate matching rankings.
                 </div>
               ) : (
-                opportunityMatches.map(opp => (
-                  <div
-                    key={opp._id}
-                    style={{
-                      background: 'var(--surface)',
-                      border: '1px solid var(--border)',
-                      borderRadius: 8,
-                      padding: '11px 14px',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: 12
-                    }}
-                  >
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--success)', background: 'var(--success-bg)', border: '1px solid var(--border)', padding: '1px 6px', borderRadius: 4 }}>
-                          {opp.matchScore}% MATCH
-                        </span>
-                        <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>{opp.company}</div>
-                      </div>
-                      <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{opp.role}</div>
-                      {opp.matchedTags && opp.matchedTags.length > 0 && (
-                        <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
-                          {opp.matchedTags.map(t => (
-                            <span key={t} style={{ fontSize: 10, color: 'var(--text-secondary)', background: 'var(--card-subtle)', padding: '1px 5px', borderRadius: 3 }}>
-                              {t}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+                opportunityMatches.map(opp => {
+                  const roleParts = String(opp.role || '').split(/\s*\|\|\s*/).filter(Boolean);
+                  const primaryRole = roleParts[0] || opp.role;
+                  const extraDetails = roleParts.slice(1);
 
-                    <button
-                      type="button"
-                      onClick={() => navigate(`/opportunities/${opp._id}`)}
+                  return (
+                    <div
+                      key={opp._id}
                       style={{
-                        background: 'var(--card-subtle)',
+                        background: 'var(--surface)',
                         border: '1px solid var(--border)',
-                        color: 'var(--text-primary)',
-                        padding: '6px 12px',
-                        borderRadius: 6,
-                        fontSize: 12,
-                        fontWeight: 600,
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap'
+                        borderRadius: 'var(--radius-sm)',
+                        padding: '12px 14px',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 12
                       }}
                     >
-                      View
-                    </button>
-                  </div>
-                ))
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--success)', background: 'var(--success-bg)', border: '1px solid var(--border)', padding: '1px 6px', borderRadius: 'var(--radius-xs)' }}>
+                            {opp.matchScore}% MATCH
+                          </span>
+                          <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text-primary)' }}>{opp.company}</div>
+                        </div>
+                        <div style={{ fontSize: 12.5, fontWeight: 500, color: 'var(--text-secondary)', marginTop: 2 }}>{primaryRole}</div>
+                        {extraDetails.length > 0 && (
+                          <ul style={{ margin: '4px 0 0 0', paddingLeft: 16, fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                            {extraDetails.map((item, idx) => (
+                              <li key={idx}>{item}</li>
+                            ))}
+                          </ul>
+                        )}
+                        {opp.matchedTags && opp.matchedTags.length > 0 && (
+                          <div style={{ display: 'flex', gap: 4, marginTop: 6, flexWrap: 'wrap' }}>
+                            {opp.matchedTags.map(t => (
+                              <span key={t} style={{ fontSize: 11, color: 'var(--text-secondary)', background: 'var(--card-subtle)', padding: '1px 6px', borderRadius: 'var(--radius-xs)' }}>
+                                {t}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/opportunities/${opp._id}`)}
+                        className="btn btn-secondary btn-sm"
+                        aria-label={`View ${opp.company}`}
+                      >
+                        View
+                      </button>
+                    </div>
+                  );
+                })
               )}
             </div>
 
-            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 12, fontStyle: 'italic' }}>
-              ✦ Profile match is estimated based on your Profile Vault skills & department.
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 12 }}>
+              Profile match is estimated based on your Profile Vault skills &amp; department.
             </div>
           </div>
         </section>
@@ -1328,49 +1274,49 @@ export default function Dashboard() {
       {!focusMode && (
         <section style={{ marginBottom: 28 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
-            <Sparkles size={15} color="var(--primary-brand)" />
-            <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--primary-brand)', textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>
+            <Sparkles size={15} color="var(--primary-brand)" aria-hidden="true" />
+            <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.06em', margin: 0 }}>
               OppTrack Intelligence
             </h2>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
             {/* Card 1: Application Pattern */}
-            <div className="card" style={{ padding: 18, background: 'var(--surface)', border: '1px solid var(--border)', borderTop: '3px solid var(--primary-brand)' }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--primary-brand)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 5 }}>
-                <Sparkles size={13} /> Application Pattern
+            <div className="card" style={{ padding: 18, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--radius-squircle)', display: 'flex', flexDirection: 'column' }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Sparkles size={13} color="var(--primary-brand)" aria-hidden="true" /> Application Pattern
               </div>
-              <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 14 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 14, flex: 1 }}>
                 {aiInsights.pattern}
               </div>
-              <Link to="/opportunities" style={{ fontSize: 12, fontWeight: 700, color: 'var(--primary-brand)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4 }}>
-                View analysis <ArrowRight size={12} />
+              <Link to="/opportunities" style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--primary-brand)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 'auto' }}>
+                View analysis <ArrowRight size={13} aria-hidden="true" />
               </Link>
             </div>
 
             {/* Card 2: Deadline Insight */}
-            <div className="card" style={{ padding: 18, background: 'var(--surface)', border: '1px solid var(--border)', borderTop: '3px solid var(--info)' }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--info)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 5 }}>
-                <Clock size={13} /> Deadline Insight
+            <div className="card" style={{ padding: 18, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--radius-squircle)', display: 'flex', flexDirection: 'column' }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Clock size={13} color="var(--primary-brand)" aria-hidden="true" /> Deadline Insight
               </div>
-              <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 14 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 14, flex: 1 }}>
                 {aiInsights.deadlines}
               </div>
-              <Link to="/calendar" style={{ fontSize: 12, fontWeight: 700, color: 'var(--info)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4 }}>
-                Review deadlines <ArrowRight size={12} />
+              <Link to="/calendar" style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--primary-brand)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 'auto' }}>
+                Review deadlines <ArrowRight size={13} aria-hidden="true" />
               </Link>
             </div>
 
             {/* Card 3: Profile Insight */}
-            <div className="card" style={{ padding: 18, background: 'var(--surface)', border: '1px solid var(--border)', borderTop: '3px solid var(--success)' }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--success)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 5 }}>
-                <ShieldCheck size={13} /> Profile Readiness
+            <div className="card" style={{ padding: 18, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 'var(--radius-squircle)', display: 'flex', flexDirection: 'column' }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <ShieldCheck size={13} color="var(--primary-brand)" aria-hidden="true" /> Profile Readiness
               </div>
-              <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 14 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: 14, flex: 1 }}>
                 {aiInsights.profile}
               </div>
-              <Link to="/profile" style={{ fontSize: 12, fontWeight: 700, color: 'var(--success)', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 4 }}>
-                Complete profile <ArrowRight size={12} />
+              <Link to="/profile" style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--primary-brand)', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 'auto' }}>
+                Complete profile <ArrowRight size={13} aria-hidden="true" />
               </Link>
             </div>
           </div>
