@@ -10,19 +10,18 @@
 
 ## 🎨 Modern Design System
 
-OppTrack features a curated, high-contrast productivity design system:
-- **Primary Navy (`#0B1F3A`)**: Structural headers, navigation sidebar, and primary call-to-actions.
-- **Deep Blue (`#123C73`)**: Active states, emphasis text, and brand badges.
-- **Vibrant Teal (`#18B7A0` / `#22C7AE`)**: Accents, progress indicators, highlights, and success cues.
-- **Background (`#F7F9FC`) & Cards (`#FFFFFF`)**: Clean, distraction-free surfaces with soft borders (`#E5EAF0`).
+OppTrack features a restrained, accessible Light & Dark design system (documented in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) and [client/src/theme.css](client/src/theme.css)):
+- **Primary Teal (`#0D9488` light / `#14B8A6` dark)**: Primary actions, active toggle switches, and key progress indicators.
+- **Slate Navy (`#0F172A` light / `#F8FAFC` dark)**: High-contrast headings and body typography (`Manrope`).
+- **Surfaces & Borders**: Crisp `--surface` (`#FFFFFF` / `#131E32`) on `--bg` (`#F8FAFC` / `#0B1120`) with hairline `--border` (`#E2E8F0` / `#22334F`) and a shared 4-variant `.btn` system.
 
 ---
 
 ## ✨ Features & Capabilities
 
 ### 1. 🌐 Web Application
-- **Dashboard Overview** — High-level metrics for active opportunities, upcoming deadlines, placement statistics, and quick actions.
-- **Opportunities Tracker** — Create, organize, filter, and track applications across multiple stages (Applied, Assessment, Interview, Offer, Rejected).
+- **Dashboard Overview** — Active opportunity metrics, **Application Conversion Funnel** (`Applied → OA → Interview → Offer`), **Due in 48h & Not Applied** priority queue, upcoming deadlines, and quick actions.
+- **Opportunities Tracker & Detail View** — Create, filter, sort, and track applications across stages (`Not Applied`, `Applied`, `OA / Test`, `Interview`, `HR Round`, `Offer`, `Rejected`) with **JD Skill Match & Keyword Check**, **Submitted Form Responses** history, and smart portal link labeling.
 - **Calendar View** — Full-month and weekly schedule of interview dates, drive deadlines, and preparation milestones.
 - **Google OAuth Integrations**:
   - **Gmail Auto-Fetch**: Queries your inbox for campus drive emails, shortlists, and placement notifications with one-click conversion into opportunity cards.
@@ -32,20 +31,22 @@ OppTrack features a curated, high-contrast productivity design system:
   - Shows real-time slots availability (1 Developer + Approved Testers / 100 User Google Cap).
   - Automatically dispatches an instant notification email to the administrator with one-click links to Google Cloud Console Audience test users.
 - **Automated Deadline Notifications**:
-  - Daily cron service notifies students before critical test and application deadlines directly via platform SMTP — no manual user SMTP configuration required!
-- **Profile Vault** — Centralized, secure storage for candidate credentials:
-  - Personal information, Contact details, Academic scores (10th, 12th, B.Tech/Graduation, CGPA).
+  - Daily cron service notifies students before critical test and application deadlines directly via platform SMTP — no manual user SMTP configuration required.
+- **Profile Vault & Education Track Mode** — Centralized storage for candidate credentials:
+  - **Education Track (`Regular 12th` vs `Diploma / DSE`)** so Diploma students automatically map `diplomaPercent` and mark 12th-only fields as `N/A`.
   - Technical skills, projects, certifications, LinkedIn, GitHub, and portfolio links.
-- **Multi-LLM AI Configuration** — Support for Groq Cloud, Google Gemini, OpenAI, OpenRouter, and Anthropic with automatic client-extension synchronization.
+- **Data Backup & CSV Export** — Portable JSON backup/restore (Merge or Replace) and Excel-ready UTF-8 CSV export with formula-injection protection.
+- **Multi-LLM AI Configuration** — Support for Groq Cloud, Google Gemini (with automatic model fallback), OpenAI, OpenRouter, Anthropic, and local Ollama / OpenAI-compatible endpoints.
 
 ---
 
 ### 2. 🧩 Chrome Extension (MV3)
-- **AI Vector Autofill** — Scans active web forms (e.g., Google Forms) and maps questions to your Profile Vault data using LLM reasoning.
-- **Confidence Scoring** — Visual confidence badge for every filled answer so students can review before submitting.
-- **Local Fallback Engine** — Uses cosine vector similarity directly against MongoDB profile records if the primary LLM is unavailable.
-- **New Data Learning** — Detects any new profile fields entered in external forms and prompts you to save them back to your Profile Vault.
-- **Instant Settings Sync** — Seamlessly synchronizes AI models and API keys with your OppTrack web account.
+- **Server Wake-up & Progress Splash** — Checks Vercel & Render server health on popup open with live status pills and a progress bar during Render cold starts.
+- **AI Vector Autofill & Match Score** — Scans Google Form questions and options (`radio`, `checkbox`, `dropdown`), maps them to your Profile Vault via LLM + Vector DB, and displays per-field confidence dots plus overall average match score.
+- **Mandatory Check, `Mark N/A` & Direct Vault Sync** — Detects mandatory (`*`) vs optional questions, highlights unfilled fields with `+ Add to Vault` / `Mark N/A`, and immediately updates your Profile Vault and Vector DB index.
+- **Pre-Fill Eligibility Warning** — Alerts you in the popup if your profile does not meet the matched opportunity's cut-off criteria.
+- **Save Filled Answers to Opportunity** — Saves filled Q&A pairs directly to the matched company's `OpportunityDetail` (both manually from the toolbar/popup and automatically on `formResponse` submit), or prompts for Company/Role details to create a new Opportunity with a 1-click **Open OpportunityDetail →** link.
+- **Form Draft Recovery** — Caches filled answers per form URL in `chrome.storage.local` with a **Restore Last Fill** button.
 
 ---
 
@@ -53,9 +54,9 @@ OppTrack features a curated, high-contrast productivity design system:
 
 | Layer | Technologies |
 |---|---|
-| **Frontend** | React 18 (Vite), React Router v6, Lucide Icons, Modern CSS-in-JS |
-| **Backend** | Node.js, Express.js, Nodemailer, Cron Services |
-| **Database** | MongoDB Atlas (Mongoose ODM) |
+| **Frontend** | React 19 (Vite 8), React Router v7, Lucide Icons, CSS Design Tokens (`theme.css`) |
+| **Backend** | Node.js, Express 5, Nodemailer, node-cron |
+| **Database** | MongoDB Atlas (Mongoose 9) |
 | **Integrations** | Google Cloud OAuth2, Gmail API (v1), Google Calendar API (v3) |
 | **AI Providers** | Groq (Llama 3.3 / 3.1), Google Gemini (2.0 / 1.5 Flash), OpenAI (GPT-4o), OpenRouter |
 | **Extension** | Chrome Manifest V3 (Vanilla JS, Content Scripts, Service Worker) |
@@ -171,12 +172,15 @@ OppTrack-Clinical-Placement/
 │   └── package.json
 │
 ├── server/                     # Node.js / Express Backend
-│   ├── controllers/            # opportunity, gmail, calendar, tester, settings...
+│   ├── controllers/            # opportunity, gmail, calendar, tester, settings, aiForm...
 │   ├── models/                 # User, Opportunity, TesterRequest, Profile...
 │   ├── routes/                 # API endpoints (REST)
-│   ├── services/               # reminder.service, gmailSync.service, calendarSync.service...
+│   ├── services/               # reminder, gmailSync, calendarSync, aiExtraction, formFieldPolicy...
 │   ├── server.js               # Express application entrypoint
 │   └── package.json
+│
+├── DESIGN_SYSTEM.md            # Color, typography, spacing, radius & component tokens
+├── REDESIGN_CHANGELOG.md       # UI/UX redesign documentation
 │
 └── extension/                  # Chrome Manifest V3 Extension
     ├── popup/                  # Extension UI & controls
